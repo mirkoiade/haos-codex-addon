@@ -107,7 +107,7 @@ class House(unittest.TestCase):
     def test_expanded_stdio(self):
         msg=dict(jsonrpc="2.0",id=3,method="tools/list")
         tools=self.s.handle(msg)["result"]["tools"]
-        self.assertEqual(len(tools),9)
+        self.assertEqual(len(tools),10)
         self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in tools))
         self.assertTrue(all(not t["inputSchema"]["additionalProperties"] for t in tools))
 
@@ -122,3 +122,12 @@ class House(unittest.TestCase):
         self.assertEqual(r["disabled_entities"],1)
         self.assertEqual(r["devices_without_area"],1)
         self.assertNotIn("person.a",str(r))
+
+    @patch("house.query")
+    def test_presence_audit(self,q):
+        q.return_value=[dict(entity_id="person.a",state="private_zone",attributes=dict(source="device_tracker.a",device_trackers=["device_tracker.a"],latitude=41,longitude=12))]
+        r=house.run("home_presence_audit",{})["items"][0]
+        self.assertEqual(r["state"],"away")
+        self.assertEqual(r["source"],"device_tracker.a")
+        self.assertNotIn("latitude",r)
+        self.assertNotIn("private_zone",str(r))
