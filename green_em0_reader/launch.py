@@ -12,10 +12,14 @@ def main():
     token = os.environ["SUPERVISOR_TOKEN"].strip()
     if not re.fullmatch(r"tunnel_[a-zA-Z0-9_-]+", tunnel) or not key or not token:
         raise ValueError
+    entity = conf.get("em0_entity", "").strip()
+    if not re.fullmatch(r"sensor\.[a-z0-9_]{1,150}", entity):
+        raise ValueError
     os.umask(0o077)
     directory = Path("/run/em0")
     directory.mkdir(mode=0o700, exist_ok=True)
     (directory / "token").write_text(token)
+    (directory / "entity").write_text(entity)
     marker = directory / "house"
     marker.unlink(missing_ok=True)
     if conf.get("house_readonly") is True:

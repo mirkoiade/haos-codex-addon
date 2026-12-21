@@ -1,5 +1,5 @@
 #!/usr/local/bin/python3
-"""Single-purpose stdio MCP server. No user-controlled destinations."""
+"""Read-only stdio MCP server for Green."""
 import json
 import house
 import math
@@ -10,7 +10,14 @@ from datetime import datetime, timezone
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 
-ENTITY = "sensor.shellyproem50_08f9e0e6a65c_em0_power_2"
+def configured_entity():
+    try:
+        return Path("/run/em0/entity").read_text().strip()
+    except OSError:
+        return ""
+
+
+ENTITY = configured_entity()
 TOOL = {"name": "read_em0_power", "description": "EM0 power in W. Only quality valid is current.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
         "annotations": {"readOnlyHint": True, "openWorldHint": False}}
@@ -54,6 +61,8 @@ def convert(data, now):
 
 
 def read():
+    if not ENTITY:
+        return result("not_configured")
     try:
         token = Path("/run/em0/token").read_text().strip()
         if not token:
@@ -109,7 +118,7 @@ class Server:
             version = p.get("protocolVersion")
             out = {"protocolVersion": version if version in VERSIONS else VERSIONS[0],
                    "capabilities": {"tools": {}},
-                   "serverInfo": {"name": "green-em0", "version": "0.2.0"}}
+                   "serverInfo": {"name": "green-em0", "version": "0.2.1"}}
         elif method == "ping":
             out = {}
         elif method == "tools/list":

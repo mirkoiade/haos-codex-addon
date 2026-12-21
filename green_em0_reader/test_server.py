@@ -8,6 +8,7 @@ import server as s
 import launch
 
 NOW = datetime.now(timezone.utc)
+s.ENTITY = "sensor.example_em0_power"
 DATA = dict(entity_id=s.ENTITY, state="0.5167", attributes={"unit_of_measurement": "kW"},
             last_updated=NOW.isoformat())
 CALL = dict(jsonrpc="2.0", id=1, method="tools/call", params={"name": "read_em0_power"})

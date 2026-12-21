@@ -1,4 +1,4 @@
-# Green Home Reader 0.2.0 · consultazione domestica
+# Green Home Reader 0.2.1 · consultazione domestica
 
 Prototipo sperimentale HAOS aarch64, avvio manuale. Slug e cartella
 green_em0_reader conservati per compatibilità. Nessuna installazione automatica.
@@ -56,12 +56,12 @@ o nella chat. Health solo su loopback. Il server stdio non implementa OAuth.
 
     python3 -m pip install websockets==16.0
     python3 -m unittest -v
-    docker buildx build --platform linux/arm64 --load -t green-home:0.2.0 .
+    docker buildx build --platform linux/arm64 --load -t green-home:0.2.1 .
 
 Python 3.11+ per le prove offline. Prima dell'installazione verificare
 provenienza e digest delle immagini, build Docker, spazio per backup, RAM,
 costi, autorizzazioni e autenticazione. Il tag Python è mobile.
-Solo dopo approvazione configurare localmente tunnel_id e runtime_key
+Solo dopo approvazione configurare localmente em0_entity (ID sensore di potenza), tunnel_id e runtime_key
 dedicata con privilegi minimi. Un solo client per tunnel. Collaudare prima
 EM0, poi verificare tools/list, stati, storico, permessi, errori e revoca
 su HAOS. Per disattivare arrestare l'app, scollegare il plugin e revocare
