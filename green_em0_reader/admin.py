@@ -3,11 +3,12 @@ import hashlib
 import json
 import os
 import re
+import tempfile
 from pathlib import Path
 import house
 
 PATH = "casa-premium-test"
-BACKUP = Path("/data/casa-premium-backup.json")
+BACKUP = Path("/data/casa-premium-admin")
 CARD_TYPES = {"tile","heading","grid","button","thermostat","weather-forecast","history-graph","custom:casa-3d-card-gha-45036025943-1"}
 KEYS = {"title","path","icon","type","max_columns","sections","cards","views","entity","entities","name","heading","features","show_forecast","hours_to_show","tap_action","action","navigation_path"}
 FEATURES = {"cover-open-close","cover-position"}
@@ -53,15 +54,31 @@ def apply(config,expected_revision):
     if os.environ.get("HOUSE_ADMIN")!="1":
         raise PermissionError("Admin disabled locally")
     validate(config)
+    registered = {r["entity_id"] for r in house.query("get_states")}
+    def refs(node):
+        if isinstance(node, dict):
+            if "entity" in node:
+                yield node["entity"]
+            yield from node.get("entities", [])
+            for k in ("views", "sections", "cards"):
+                for child in node.get(k, []):
+                    yield from refs(child)
+    if set(refs(config)) - registered:
+        raise ValueError("Unknown entity reference")
     before=house.query("lovelace/config",url_path=PATH)
     if digest(before)!=expected_revision:
         raise ValueError("Stale revision")
     # Require a durable backup before attempting any write.
-    fd=os.open(BACKUP,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+    fd, backup_path = tempfile.mkstemp(prefix="dashboard-", suffix=".json", dir=BACKUP)
     with os.fdopen(fd,"w") as f:
         json.dump(before,f)
         f.flush()
         os.fsync(f.fileno())
+    directory_fd = os.open(BACKUP, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory_fd)
+    finally:
+        os.close(directory_fd)
     try:
         house._wire("lovelace/config/save",url_path=PATH,config=config)
         after=house.query("lovelace/config",url_path=PATH)
