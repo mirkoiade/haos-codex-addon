@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import secrets
 import time
@@ -231,16 +232,19 @@ async def _apply(plan: dict[str, Any], confirm_flow: bool) -> None:
 
 async def _is_ingress_admin(request: Request) -> bool:
     if not request.client or request.client.host != "172.30.32.2":
+        logging.warning("Ingress authorization: unexpected proxy peer")
         return False
     user_id = request.headers.get("x-remote-user-id")
     if not user_id:
+        logging.warning("Ingress authorization: missing remote user ID")
         return False
     try:
         result = await ha.call("config/auth/list")
-    except Exception:
+    except Exception as exc:
+        logging.warning("Ingress authorization: auth list failed (%s)", type(exc).__name__)
         return False
-    users = result.get("users", []) if isinstance(result, dict) else []
-    return any(
+    users = result.get("users", []) if isinstance(result, dict) else result if isinstance(result, list) else []
+    authorized = any(
         user.get("id") == user_id and (
             user.get("is_owner") is True or (
                 user.get("is_active") is True and
@@ -249,6 +253,9 @@ async def _is_ingress_admin(request: Request) -> bool:
         )
         for user in users
     )
+    if not authorized:
+        logging.warning("Ingress authorization: administrator verification failed; user list size=%d", len(users))
+    return authorized
 
 
 async def _pending(request: Request) -> JSONResponse:
