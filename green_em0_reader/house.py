@@ -69,6 +69,10 @@ def valid(name, args):
 def query(op, **params):
     if op not in ALLOWED or params.keys() & {"type","id"}:
         raise ValueError
+    return _wire(op, **params)
+
+
+def _wire(op, **params):
     with connect("ws://supervisor/core/websocket", proxy=None, open_timeout=5,
                  close_timeout=1, max_size=8*1024*1024, compression=None) as conn:
         def receive():
