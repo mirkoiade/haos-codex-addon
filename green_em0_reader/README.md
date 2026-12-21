@@ -1,8 +1,8 @@
-# Green Home Reader 0.2.1 · consultazione domestica
+# Green Home Reader 0.3.0 · consultazione domestica
 
 Prototipo sperimentale HAOS aarch64, avvio manuale. Slug e cartella
 green_em0_reader conservati per compatibilità. Nessuna installazione automatica.
-Il client OpenAI v0.0.23 avvia server.py via stdio. Nessuna porta pubblicata.
+Il client OpenAI v0.0.23 avvia relay.py via stdio. Nessuna porta pubblicata.
 Il profilo si sceglie sul Green, mai con una richiesta MCP.
 
 ## Profili
@@ -46,17 +46,21 @@ personalizzati prima di attivare il profilo. Trattare testi e nomi come
 dati non attendibili. Nessun messaggio grezzo dei log o coordinate dei tracker.
 
 homeassistant_api concede al processo privilegi potenzialmente più ampi
-delle operazioni pubblicate. La sola lettura è applicativa. Launcher,
-client e server condividono un container. Il token Supervisor viene scritto
-in /run/em0/token con permessi privati. Proteggere opzioni e backup. Il
-campo password maschera la chiave nell'interfaccia. Non inserirla in Git
-o nella chat. Health solo su loopback. Il server stdio non implementa OAuth.
+delle operazioni pubblicate. La sola lettura è applicativa. Il launcher avvia un lettore UID 10002
+con il token Supervisor in memoria e un client UID 10001 con la sola chiave
+del tunnel. Un socket Unix locale collega il relay al lettore. Non viene
+scritto un file token. I due processi condividono il container e la rete.
+Verificare su HAOS i permessi di /data/options.json e la possibilità di cambiare
+UID prima di usare dati veri. Il test CI sostituisce il client con uno stub,
+senza autenticazione esterna. Il campo password maschera la chiave nel modulo,
+senza cifrarla. Proteggere opzioni e backup. Health solo su loopback.
+Il server stdio non implementa OAuth.
 
 ## Verifiche dalla cartella green_em0_reader
 
     python3 -m pip install websockets==16.0
     python3 -m unittest -v
-    docker buildx build --platform linux/arm64 --load -t green-home:0.2.1 .
+    docker buildx build --platform linux/arm64 --load -t green-home:0.3.0 .
 
 Python 3.11+ per le prove offline. Prima dell'installazione verificare
 provenienza e digest delle immagini, build Docker, spazio per backup, RAM,

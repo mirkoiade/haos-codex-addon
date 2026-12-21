@@ -88,9 +88,9 @@ class House(unittest.TestCase):
         self.assertIn("access_denied",str(r))
         self.assertNotIn("private",str(r))
 
-    @patch("house.Path.read_text",return_value="fixture")
+    @patch.dict("os.environ", SUPERVISOR_TOKEN="fixture")
     @patch("house.connect")
-    def test_wire(self,connect,_):
+    def test_wire(self,connect):
         ws=connect.return_value.__enter__.return_value
         ws.recv.side_effect=map(json.dumps,[dict(type="auth_required"),dict(type="auth_ok"),
                                              dict(type="result",id=1,success=True,result=[])])

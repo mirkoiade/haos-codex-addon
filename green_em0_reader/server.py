@@ -8,16 +8,9 @@ import time
 from collections import deque
 from datetime import datetime, timezone
 from http.client import HTTPConnection, HTTPException
-from pathlib import Path
+import os
 
-def configured_entity():
-    try:
-        return Path("/run/em0/entity").read_text().strip()
-    except OSError:
-        return ""
-
-
-ENTITY = configured_entity()
+ENTITY = os.environ.get("EM0_ENTITY", "")
 TOOL = {"name": "read_em0_power", "description": "EM0 power in W. Only quality valid is current.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
         "annotations": {"readOnlyHint": True, "openWorldHint": False}}
@@ -64,7 +57,7 @@ def read():
     if not ENTITY:
         return result("not_configured")
     try:
-        token = Path("/run/em0/token").read_text().strip()
+        token = os.environ.get("SUPERVISOR_TOKEN", "").strip()
         if not token:
             return result("access_denied")
     except OSError:
@@ -101,7 +94,7 @@ def error(i, code, message):
 class Server:
     def __init__(self):
         self.calls = deque()
-        self.expanded = Path("/run/em0/house").is_file()
+        self.expanded = os.environ.get("HOUSE_READONLY") == "1"
 
     def handle(self, msg):
         if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or not isinstance(msg.get("method"), str):
@@ -118,7 +111,7 @@ class Server:
             version = p.get("protocolVersion")
             out = {"protocolVersion": version if version in VERSIONS else VERSIONS[0],
                    "capabilities": {"tools": {}},
-                   "serverInfo": {"name": "green-em0", "version": "0.2.1"}}
+                   "serverInfo": {"name": "green-em0", "version": "0.3.0"}}
         elif method == "ping":
             out = {}
         elif method == "tools/list":
@@ -151,13 +144,12 @@ class Server:
         return {"jsonrpc": "2.0", "id": i, "result": out}
 
 
-if __name__ == "__main__":
-    server = Server()
-    while line := sys.stdin.buffer.readline(LIMIT + 1):
+def serve(server, source, target):
+    while line := source.readline(LIMIT + 1):
         try:
             if len(line) > LIMIT:
                 while line and not line.endswith(b"\n"):
-                    line = sys.stdin.buffer.readline(LIMIT + 1)
+                    line = source.readline(LIMIT + 1)
                 raise ValueError
             response = server.handle(json.loads(line))
         except (ValueError, RecursionError):
@@ -165,4 +157,9 @@ if __name__ == "__main__":
         except Exception:
             response = error(None, -32603, "Internal error")
         if response:
-            print(json.dumps(response), flush=True)
+            target.write(json.dumps(response).encode() + b"\n")
+            target.flush()
+
+
+if __name__ == "__main__":
+    serve(Server(), sys.stdin.buffer, sys.stdout.buffer)

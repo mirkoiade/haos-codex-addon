@@ -3,7 +3,7 @@ import json
 import math
 import re
 from datetime import datetime, timezone
-from pathlib import Path
+import os
 from websockets.sync.client import connect
 
 REG = {"entities": "config/entity_registry/list", "devices": "config/device_registry/list",
@@ -71,7 +71,7 @@ def query(op, **params):
             return json.loads(conn.recv(timeout=10))
         if receive()["type"] != "auth_required":
             raise ValueError
-        token = Path("/run/em0/token").read_text().strip()
+        token = os.environ.get("SUPERVISOR_TOKEN", "").strip()
         if not token:
             raise PermissionError
         conn.send(json.dumps(dict(type="auth", access_token=token)))

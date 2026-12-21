@@ -1,8 +1,14 @@
-"""Start one tunnel client. Pass no supervisor environment to it."""
+"""Start the HA reader and tunnel under different Linux identities."""
 import json
 import os
 import re
+import socket
+import subprocess
 from pathlib import Path
+
+CLIENT = 10001
+READER = 10002
+SOCKET = "/run/green.sock"
 
 
 def main():
@@ -16,18 +22,23 @@ def main():
     if not re.fullmatch(r"sensor\.[a-z0-9_]{1,150}", entity):
         raise ValueError
     os.umask(0o077)
-    directory = Path("/run/em0")
-    directory.mkdir(mode=0o700, exist_ok=True)
-    (directory / "token").write_text(token)
-    (directory / "entity").write_text(entity)
-    marker = directory / "house"
-    marker.unlink(missing_ok=True)
-    if conf.get("house_readonly") is True:
-        marker.touch()
+    base = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/tmp", "PYTHONDONTWRITEBYTECODE": "1"}
+    with socket.socket(socket.AF_UNIX) as sock:
+        Path(SOCKET).unlink(missing_ok=True)
+        sock.bind(SOCKET)
+        os.chown(SOCKET, CLIENT, CLIENT)
+        os.chmod(SOCKET, 0o600)
+        sock.listen(1)
+        subprocess.Popen(["/usr/local/bin/python3", "-I", "-B", "/app/broker.py", str(sock.fileno())],
+                         pass_fds=(sock.fileno(),), user=READER, group=READER, extra_groups=[],
+                         env={**base, "SUPERVISOR_TOKEN": token, "EM0_ENTITY": entity,
+                              "HOUSE_READONLY": "1" if conf.get("house_readonly") is True else "0"})
+    os.setgroups([])
+    os.setgid(CLIENT)
+    os.setuid(CLIENT)
     os.execve("/usr/bin/tunnel-client", ["tunnel-client", "run"], {
-        "PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/tmp",
-        "CONTROL_PLANE_API_KEY": key, "CONTROL_PLANE_TUNNEL_ID": tunnel,
-        "MCP_COMMAND": "/app/server.py", "HEALTH_LISTEN_ADDR": "127.0.0.1:8080",
+        **base, "CONTROL_PLANE_API_KEY": key, "CONTROL_PLANE_TUNNEL_ID": tunnel,
+        "MCP_COMMAND": "/app/relay.py", "HEALTH_LISTEN_ADDR": "127.0.0.1:8080",
         "LOG_LEVEL": "warn", "MCP_STDIO_FAILURE_POLICY": "exit"})
 
 

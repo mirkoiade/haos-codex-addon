@@ -27,3 +27,9 @@ jobs:
           printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' |
             docker run --rm -i --network none --read-only --entrypoint /app/server.py green:ci |
             python3 -c 'import json,sys; assert [t["name"] for t in json.load(sys.stdin)["result"]["tools"]] == ["read_em0_power"]'
+      - name: Exercise separate identities with a fake client and fake data
+        working-directory: green_em0_reader
+        run: |
+          echo '{"tunnel_id":"tunnel_fixture","runtime_key":"fixture","em0_entity":"sensor.demo","house_readonly":true}' > "$RUNNER_TEMP/options.json"
+          chmod 755 smoke_client.py
+          docker run --rm --network none -e SUPERVISOR_TOKEN=fixture             -v "$RUNNER_TEMP/options.json:/data/options.json:ro"             -v "$PWD/smoke_client.py:/usr/bin/tunnel-client:ro" green:ci

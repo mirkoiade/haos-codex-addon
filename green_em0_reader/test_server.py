@@ -47,9 +47,9 @@ class Tests(unittest.TestCase):
         self.assertIn("rate_limited", str(r))
         self.assertEqual(read.call_count, 12)
 
-    @patch("server.Path.read_text", return_value="placeholder")
+    @patch.dict("os.environ", SUPERVISOR_TOKEN="placeholder")
     @patch("server.HTTPConnection")
-    def test_request(self, http, token):
+    def test_request(self, http):
         conn = http.return_value
         resp = conn.getresponse.return_value
         resp.status = 200
