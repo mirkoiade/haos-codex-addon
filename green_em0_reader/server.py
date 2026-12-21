@@ -1,6 +1,7 @@
 #!/usr/local/bin/python3
 """Single-purpose stdio MCP server. No user-controlled destinations."""
 import json
+import house
 import math
 import sys
 import time
@@ -91,6 +92,7 @@ def error(i, code, message):
 class Server:
     def __init__(self):
         self.calls = deque()
+        self.expanded = Path("/run/em0/house").is_file()
 
     def handle(self, msg):
         if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or not isinstance(msg.get("method"), str):
@@ -107,13 +109,15 @@ class Server:
             version = p.get("protocolVersion")
             out = {"protocolVersion": version if version in VERSIONS else VERSIONS[0],
                    "capabilities": {"tools": {}},
-                   "serverInfo": {"name": "green-em0", "version": "0.1.0"}}
+                   "serverInfo": {"name": "green-em0", "version": "0.2.0"}}
         elif method == "ping":
             out = {}
         elif method == "tools/list":
-            out = {"tools": [TOOL]}
+            out = {"tools": [TOOL] + (house.TOOLS if self.expanded else [])}
         elif method == "tools/call":
-            if (p.get("name") != TOOL["name"] or p.get("arguments", {}) != {}
+            name, args = p.get("name"), p.get("arguments", {})
+            em0 = name == TOOL["name"] and args == {}
+            if (not (em0 or self.expanded and house.valid(name, args))
                     or set(p) - {"name", "arguments", "_meta"}):
                 return error(i, -32602, "Invalid tool or arguments")
             now = time.monotonic()
@@ -123,9 +127,16 @@ class Server:
                 data = result("rate_limited")
             else:
                 self.calls.append(now)
-                data = read()
+                try:
+                    data = read() if em0 else house.run(name, args)
+                except PermissionError:
+                    data = {"quality": "access_denied"}
+                except TimeoutError:
+                    data = {"quality": "timeout"}
+                except Exception:
+                    data = {"quality": "query_failed"}
             out = {"content": [{"type": "text", "text": json.dumps(data)}],
-                   "isError": data["quality"] != "valid"}
+                   "isError": data.get("quality","valid") != "valid"}
         else:
             return error(i, -32601, "Method not found")
         return {"jsonrpc": "2.0", "id": i, "result": out}

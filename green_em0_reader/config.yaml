@@ -1,7 +1,7 @@
-name: Green EM0 Reader
+name: Green Home Reader
 slug: green_em0_reader
-description: Experimental read-only EM0 power via OpenAI Secure MCP Tunnel
-version: "0.1.0"
+description: Read-only EM0 and optional home diagnostics via OpenAI Secure MCP Tunnel
+version: "0.2.0"
 stage: experimental
 arch: [aarch64]
 startup: application
@@ -11,6 +11,8 @@ homeassistant_api: true
 options:
   tunnel_id: ""
   runtime_key: ""
+  house_readonly: false
 schema:
   tunnel_id: str
   runtime_key: password
+  house_readonly: bool

@@ -16,6 +16,10 @@ def main():
     directory = Path("/run/em0")
     directory.mkdir(mode=0o700, exist_ok=True)
     (directory / "token").write_text(token)
+    marker = directory / "house"
+    marker.unlink(missing_ok=True)
+    if conf.get("house_readonly") is True:
+        marker.touch()
     os.execve("/usr/bin/tunnel-client", ["tunnel-client", "run"], {
         "PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/tmp",
         "CONTROL_PLANE_API_KEY": key, "CONTROL_PLANE_TUNNEL_ID": tunnel,
