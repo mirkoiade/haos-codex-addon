@@ -33,3 +33,12 @@ jobs:
           echo '{"tunnel_id":"tunnel_fixture","runtime_key":"fixture","em0_entity":"sensor.demo","house_readonly":true}' > "$RUNNER_TEMP/options.json"
           chmod 755 smoke_client.py
           docker run --rm --network none -e SUPERVISOR_TOKEN=fixture             -v "$RUNNER_TEMP/options.json:/data/options.json:ro"             -v "$PWD/smoke_client.py:/usr/bin/tunnel-client:ro" green:ci
+      - name: Start real client offline and check loopback listener
+        run: |
+          cid=$(docker run -d --network none -e SUPERVISOR_TOKEN=fixture -v "$RUNNER_TEMP/options.json:/data/options.json:ro" green:ci)
+          trap 'docker logs "$cid"; docker rm -f "$cid"' EXIT
+          for i in {1..15}; do
+            if docker exec "$cid" python3 -c 'import socket; socket.create_connection(("127.0.0.1",8080),1).close()'; then exit 0; fi
+            sleep 1
+          done
+          exit 1

@@ -1,4 +1,4 @@
-# Green Home Reader 0.3.0 · consultazione domestica
+# Green Home Reader 0.3.1 · consultazione domestica
 
 Prototipo sperimentale HAOS aarch64, avvio manuale. Slug e cartella
 green_em0_reader conservati per compatibilità. Nessuna installazione automatica.

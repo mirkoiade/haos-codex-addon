@@ -39,7 +39,7 @@ def main():
     os.execve("/usr/bin/tunnel-client", ["tunnel-client", "run"], {
         **base, "CONTROL_PLANE_API_KEY": key, "CONTROL_PLANE_TUNNEL_ID": tunnel,
         "MCP_COMMAND": "/app/relay.py", "HEALTH_LISTEN_ADDR": "127.0.0.1:8080",
-        "LOG_LEVEL": "warn", "MCP_STDIO_FAILURE_POLICY": "exit"})
+        "LOG_FORMAT": "struct-text", "LOG_LEVEL": "warn", "MCP_STDIO_FAILURE_POLICY": "exit"})
 
 
 if __name__ == "__main__":
