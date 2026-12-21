@@ -1,0 +1,578 @@
+{
+  "title": "CASA Premium",
+  "views": [
+    {
+      "title": "Home",
+      "path": "home",
+      "icon": "mdi:home",
+      "type": "sections",
+      "max_columns": 3,
+      "sections": [
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Benvenuti"
+            },
+            {
+              "type": "tile",
+              "entity": "person.mirko",
+              "name": "Mirko",
+              "vertical": false,
+              "show_entity_picture": true
+            },
+            {
+              "type": "tile",
+              "entity": "person.oxana",
+              "name": "Oxana",
+              "vertical": false,
+              "show_entity_picture": true
+            },
+            {
+              "type": "weather-forecast",
+              "entity": "weather.forecast_casa",
+              "show_forecast": false
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Comfort"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.shellywalldisplay_000822454d45_temperature",
+              "name": "Temperatura",
+              "vertical": false
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.shellywalldisplay_000822454d45_humidity",
+              "name": "Umidità",
+              "vertical": false
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.shellyproem50_08f9e0e6a65c_em0_power_2",
+              "name": "Potenza casa",
+              "vertical": false
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Accesso rapido"
+            },
+            {
+              "type": "button",
+              "name": "Luci e tapparelle",
+              "icon": "mdi:lightbulb-group",
+              "tap_action": {
+                "action": "navigate",
+                "navigation_path": "/casa-premium-test/luci"
+              },
+              "show_state": false
+            },
+            {
+              "type": "button",
+              "name": "Clima",
+              "icon": "mdi:thermostat",
+              "tap_action": {
+                "action": "navigate",
+                "navigation_path": "/casa-premium-test/clima"
+              },
+              "show_state": false
+            },
+            {
+              "type": "button",
+              "name": "Energia",
+              "icon": "mdi:flash",
+              "tap_action": {
+                "action": "navigate",
+                "navigation_path": "/casa-premium-test/energia"
+              },
+              "show_state": false
+            },
+            {
+              "type": "button",
+              "name": "Casa 3D",
+              "icon": "mdi:home-floor-0",
+              "tap_action": {
+                "action": "navigate",
+                "navigation_path": "/casa-premium-test/casa-3d"
+              },
+              "show_state": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Luci e tapparelle",
+      "path": "luci",
+      "icon": "mdi:lightbulb-group",
+      "type": "sections",
+      "max_columns": 3,
+      "sections": [
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Soggiorno"
+            },
+            {
+              "type": "tile",
+              "entity": "switch.shelly1_34945479f0b3",
+              "name": "Luce soggiorno",
+              "vertical": false,
+              "tap_action": {
+                "action": "toggle"
+              }
+            },
+            {
+              "type": "tile",
+              "entity": "switch.luce_tavolo",
+              "name": "Tavolo",
+              "vertical": false,
+              "tap_action": {
+                "action": "toggle"
+              }
+            },
+            {
+              "type": "tile",
+              "entity": "cover.shellyplus2pm_d4d4da09d268",
+              "name": "Tapparella 1",
+              "features": [
+                {
+                  "type": "cover-open-close"
+                },
+                {
+                  "type": "cover-position"
+                }
+              ],
+              "vertical": false,
+              "features_position": "bottom"
+            },
+            {
+              "type": "tile",
+              "entity": "cover.shellyplus2pm_4022d8db7ba8",
+              "name": "Tapparella 2",
+              "features": [
+                {
+                  "type": "cover-open-close"
+                },
+                {
+                  "type": "cover-position"
+                }
+              ],
+              "vertical": false,
+              "features_position": "bottom"
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Cucina"
+            },
+            {
+              "type": "tile",
+              "entity": "switch.shelly1_3494547a62e8",
+              "name": "Luce cucina",
+              "vertical": false,
+              "tap_action": {
+                "action": "toggle"
+              }
+            },
+            {
+              "type": "tile",
+              "entity": "cover.shellyplus2pm_3ce90e394d68",
+              "name": "Tapparella",
+              "features": [
+                {
+                  "type": "cover-open-close"
+                },
+                {
+                  "type": "cover-position"
+                }
+              ],
+              "vertical": false,
+              "features_position": "bottom"
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Camera da letto"
+            },
+            {
+              "type": "tile",
+              "entity": "switch.shelly1_34945478d5db",
+              "name": "Luce camera",
+              "vertical": false,
+              "tap_action": {
+                "action": "toggle"
+              }
+            },
+            {
+              "type": "tile",
+              "entity": "cover.shellyplus2pm_5443b23e4ee0",
+              "name": "Tapparella",
+              "features": [
+                {
+                  "type": "cover-open-close"
+                },
+                {
+                  "type": "cover-position"
+                }
+              ],
+              "vertical": false,
+              "features_position": "bottom"
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Altri ambienti — nomi da verificare"
+            },
+            {
+              "type": "tile",
+              "entity": "cover.shellyplus2pm_b8d61a8c06e8",
+              "name": "Tapparella 5",
+              "features": [
+                {
+                  "type": "cover-open-close"
+                },
+                {
+                  "type": "cover-position"
+                }
+              ],
+              "vertical": false,
+              "features_position": "bottom"
+            },
+            {
+              "type": "tile",
+              "entity": "cover.shellyplus2pm_4022d8dc0678",
+              "name": "Tapparella 6",
+              "features": [
+                {
+                  "type": "cover-open-close"
+                },
+                {
+                  "type": "cover-position"
+                }
+              ],
+              "vertical": false,
+              "features_position": "bottom"
+            },
+            {
+              "type": "tile",
+              "entity": "switch.shelly1_3494547a9296",
+              "name": "Luce A",
+              "vertical": false,
+              "tap_action": {
+                "action": "toggle"
+              }
+            },
+            {
+              "type": "tile",
+              "entity": "switch.shelly1_3494547ad2ee",
+              "name": "Luce B",
+              "vertical": false,
+              "tap_action": {
+                "action": "toggle"
+              }
+            },
+            {
+              "type": "tile",
+              "entity": "light.shellyplusrgbwpm_ecc9ff4ddbc0_rgb_light_0",
+              "name": "LED A",
+              "vertical": false,
+              "tap_action": {
+                "action": "toggle"
+              }
+            },
+            {
+              "type": "tile",
+              "entity": "light.shellyplusrgbwpm_ecc9ff4cec6c_rgbw_light_0",
+              "name": "LED B",
+              "vertical": false,
+              "tap_action": {
+                "action": "toggle"
+              }
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Ingresso"
+            },
+            {
+              "type": "tile",
+              "entity": "switch.luce_mobile_ingresso",
+              "name": "Mobile ingresso",
+              "vertical": false,
+              "tap_action": {
+                "action": "toggle"
+              }
+            },
+            {
+              "type": "tile",
+              "entity": "switch.shelly1g4_98a31679a100",
+              "name": "Luce ingresso",
+              "vertical": false,
+              "tap_action": {
+                "action": "toggle"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Clima",
+      "path": "clima",
+      "icon": "mdi:thermostat",
+      "type": "sections",
+      "max_columns": 3,
+      "sections": [
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Soggiorno"
+            },
+            {
+              "type": "thermostat",
+              "entity": "climate.samsung_windfree_208"
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Camera"
+            },
+            {
+              "type": "thermostat",
+              "entity": "climate.windfree_210"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Energia",
+      "path": "energia",
+      "icon": "mdi:flash",
+      "type": "sections",
+      "max_columns": 3,
+      "sections": [
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Consumi"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.shellyproem50_08f9e0e6a65c_em0_power_2",
+              "name": "Potenza totale",
+              "vertical": false
+            },
+            {
+              "type": "history-graph",
+              "hours_to_show": 24,
+              "entities": [
+                "sensor.shellyproem50_08f9e0e6a65c_em0_power_2"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Climatizzazione"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.samsung_windfree_208_potenza",
+              "name": "Potenza soggiorno",
+              "vertical": false
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.samsung_windfree_208_energia",
+              "name": "Energia soggiorno",
+              "vertical": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Elettrodomestici",
+      "path": "elettrodomestici",
+      "icon": "mdi:washing-machine",
+      "type": "sections",
+      "max_columns": 3,
+      "sections": [
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Cucina"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.family_hub_fridge_temperature",
+              "name": "Frigo",
+              "vertical": false
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.family_hub_freezer_temperature",
+              "name": "Freezer",
+              "vertical": false
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.lavastoviglie_stato_di_funzionamento",
+              "name": "Lavastoviglie",
+              "vertical": false
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.piano_cottura_stato_di_funzionamento",
+              "name": "Piano cottura",
+              "vertical": false
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Lavanderia"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.lavatrice_stato_di_funzionamento",
+              "name": "Lavatrice",
+              "vertical": false
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.asciugatrice_avanzamento_del_programma",
+              "name": "Asciugatrice",
+              "vertical": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Casa 3D",
+      "path": "casa-3d",
+      "icon": "mdi:home-floor-0",
+      "type": "panel",
+      "cards": [
+        {
+          "type": "custom:casa-3d-card-gha-45036025943-1"
+        }
+      ]
+    },
+    {
+      "title": "Multimedia",
+      "path": "multimedia",
+      "icon": "mdi:television",
+      "type": "sections",
+      "max_columns": 3,
+      "sections": [
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Soggiorno"
+            },
+            {
+              "type": "media-control",
+              "entity": "media_player.lg_webos_tv_9e30"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Sicurezza",
+      "path": "sicurezza",
+      "icon": "mdi:shield-home",
+      "type": "sections",
+      "max_columns": 3,
+      "sections": [
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Presenza"
+            },
+            {
+              "type": "tile",
+              "entity": "person.mirko",
+              "show_entity_picture": true
+            },
+            {
+              "type": "tile",
+              "entity": "person.oxana",
+              "show_entity_picture": true
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Soggiorno"
+            },
+            {
+              "type": "picture-entity",
+              "entity": "camera.camera_soggiorno_scorrevole",
+              "camera_view": "auto",
+              "show_state": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
