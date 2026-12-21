@@ -107,7 +107,7 @@ class House(unittest.TestCase):
     def test_expanded_stdio(self):
         msg=dict(jsonrpc="2.0",id=3,method="tools/list")
         tools=self.s.handle(msg)["result"]["tools"]
-        self.assertEqual(len(tools),10)
+        self.assertEqual(len(tools),11)
         self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in tools))
         self.assertTrue(all(not t["inputSchema"]["additionalProperties"] for t in tools))
 
@@ -131,3 +131,11 @@ class House(unittest.TestCase):
         self.assertEqual(r["source"],"device_tracker.a")
         self.assertNotIn("latitude",r)
         self.assertNotIn("private_zone",str(r))
+
+    @patch("house.query")
+    def test_dashboard_layout(self,q):
+        q.return_value=dict(views=[dict(title="Home",path="home",cards=[dict(type="entities",entities=["light.a"],content="private",tap_action=dict(service="private"))])])
+        r=str(house.run("home_dashboard_layout",{"path":"home-premium"}))
+        self.assertIn("Home",r)
+        self.assertIn("light.a",r)
+        self.assertNotIn("private",r)
