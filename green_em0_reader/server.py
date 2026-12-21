@@ -1,0 +1,148 @@
+#!/usr/local/bin/python3
+"""Single-purpose stdio MCP server. No user-controlled destinations."""
+import json
+import math
+import sys
+import time
+from collections import deque
+from datetime import datetime, timezone
+from http.client import HTTPConnection, HTTPException
+from pathlib import Path
+
+ENTITY = "sensor.shellyproem50_08f9e0e6a65c_em0_power_2"
+TOOL = {"name": "read_em0_power", "description": "EM0 power in W. Only quality valid is current.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "annotations": {"readOnlyHint": True, "openWorldHint": False}}
+VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+LIMIT = 65536
+
+
+def result(quality, watts=None, stamp=None, basis=None):
+    return dict(schema_version="1.0", source="EM0", power_w=watts, measured_at=stamp,
+                timestamp_basis=basis, available=watts is not None,
+                stale=quality != "valid", quality=quality)
+
+
+def convert(data, now):
+    if not isinstance(data, dict) or data.get("entity_id") != ENTITY:
+        return result("invalid_source")
+    value = data.get("state")
+    if value in ("unknown", "unavailable", None):
+        return result("unavailable")
+    attrs = data.get("attributes")
+    unit = attrs.get("unit_of_measurement") if isinstance(attrs, dict) else None
+    if unit not in ("W", "kW"):
+        return result("invalid_unit")
+    if type(value) not in (str, float, int):
+        return result("invalid_value")
+    try:
+        watts = float(value) * (1000 if unit == "kW" else 1)
+        if not math.isfinite(watts):
+            return result("invalid_value")
+    except (ValueError, OverflowError):
+        return result("invalid_value")
+    basis = "last_reported" if data.get("last_reported") else "last_updated"
+    try:
+        stamp = datetime.fromisoformat(data.get(basis))
+        age = (now - stamp).total_seconds()
+        if age < -5:
+            return result("invalid_timestamp")
+    except (TypeError, ValueError, OverflowError):
+        return result("invalid_timestamp")
+    return result("stale" if age > 120 else "valid", watts, stamp.isoformat(), basis)
+
+
+def read():
+    try:
+        token = Path("/run/em0/token").read_text().strip()
+        if not token:
+            return result("access_denied")
+    except OSError:
+        return result("access_denied")
+    for attempt in range(2):
+        conn = HTTPConnection("supervisor", timeout=5)
+        try:
+            conn.request("GET", "/core/api/states/" + ENTITY,
+                         headers={"Authorization": "Bearer " + token})
+            resp = conn.getresponse()
+            if resp.status in (401, 403):
+                return result("access_denied")
+            if resp.status >= 500 and not attempt:
+                continue
+            if resp.status != 200:
+                return result("unavailable")
+            body = resp.read(LIMIT + 1)
+            if len(body) > LIMIT:
+                return result("invalid_response")
+            return convert(json.loads(body), datetime.now(timezone.utc))
+        except (ValueError, RecursionError):
+            return result("invalid_response")
+        except (OSError, HTTPException) as exc:
+            if attempt:
+                return result("timeout" if isinstance(exc, TimeoutError) else "unavailable")
+        finally:
+            conn.close()
+
+
+def error(i, code, message):
+    return {"jsonrpc": "2.0", "id": i, "error": {"code": code, "message": message}}
+
+
+class Server:
+    def __init__(self):
+        self.calls = deque()
+
+    def handle(self, msg):
+        if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or not isinstance(msg.get("method"), str):
+            return error(None, -32600, "Invalid request")
+        if "id" not in msg:
+            return
+        i = msg["id"]
+        if type(i) not in (int, str):
+            return error(None, -32600, "Invalid id")
+        method, p = msg["method"], msg.get("params", {})
+        if not isinstance(p, dict):
+            return error(i, -32602, "Invalid params")
+        if method == "initialize":
+            version = p.get("protocolVersion")
+            out = {"protocolVersion": version if version in VERSIONS else VERSIONS[0],
+                   "capabilities": {"tools": {}},
+                   "serverInfo": {"name": "green-em0", "version": "0.1.0"}}
+        elif method == "ping":
+            out = {}
+        elif method == "tools/list":
+            out = {"tools": [TOOL]}
+        elif method == "tools/call":
+            if (p.get("name") != TOOL["name"] or p.get("arguments", {}) != {}
+                    or set(p) - {"name", "arguments", "_meta"}):
+                return error(i, -32602, "Invalid tool or arguments")
+            now = time.monotonic()
+            while self.calls and self.calls[0] <= now - 60:
+                self.calls.popleft()
+            if len(self.calls) >= 12:
+                data = result("rate_limited")
+            else:
+                self.calls.append(now)
+                data = read()
+            out = {"content": [{"type": "text", "text": json.dumps(data)}],
+                   "isError": data["quality"] != "valid"}
+        else:
+            return error(i, -32601, "Method not found")
+        return {"jsonrpc": "2.0", "id": i, "result": out}
+
+
+if __name__ == "__main__":
+    server = Server()
+    while line := sys.stdin.buffer.readline(LIMIT + 1):
+        try:
+            if len(line) > LIMIT:
+                while line and not line.endswith(b"\n"):
+                    line = sys.stdin.buffer.readline(LIMIT + 1)
+                raise ValueError
+            response = server.handle(json.loads(line))
+        except (ValueError, RecursionError):
+            response = error(None, -32700, "Parse error")
+        except Exception:
+            response = error(None, -32603, "Internal error")
+        if response:
+            print(json.dumps(response), flush=True)
