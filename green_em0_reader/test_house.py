@@ -107,6 +107,18 @@ class House(unittest.TestCase):
     def test_expanded_stdio(self):
         msg=dict(jsonrpc="2.0",id=3,method="tools/list")
         tools=self.s.handle(msg)["result"]["tools"]
-        self.assertEqual(len(tools),8)
+        self.assertEqual(len(tools),9)
         self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in tools))
         self.assertTrue(all(not t["inputSchema"]["additionalProperties"] for t in tools))
+
+    @patch("house.query")
+    def test_audit_summary(self,q):
+        q.side_effect = [[dict(entity_id="light.a",state="unavailable"),dict(entity_id="person.a",state="home")],
+                         [dict(entity_id="light.a",platform="shelly",disabled_by="user")],
+                         [dict(id="device")]]
+        r=house.run("home_audit_summary",{})
+        self.assertEqual(r["states"],2)
+        self.assertEqual(r["unavailable_by_domain"],{"light":1})
+        self.assertEqual(r["disabled_entities"],1)
+        self.assertEqual(r["devices_without_area"],1)
+        self.assertNotIn("person.a",str(r))
