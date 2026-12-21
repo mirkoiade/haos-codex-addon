@@ -111,7 +111,7 @@ class Server:
             version = p.get("protocolVersion")
             out = {"protocolVersion": version if version in VERSIONS else VERSIONS[0],
                    "capabilities": {"tools": {}},
-                   "serverInfo": {"name": "green-em0", "version": "0.3.0"}}
+                   "serverInfo": {"name": "green-em0", "version": "0.4.0"}}
         elif method == "ping":
             out = {}
         elif method == "tools/list":
@@ -126,7 +126,7 @@ class Server:
             while self.calls and self.calls[0] <= now - 60:
                 self.calls.popleft()
             if len(self.calls) >= 12:
-                data = result("rate_limited")
+                data = result("rate_limited") if em0 else {"quality": "rate_limited", "retry_after_seconds": max(1, math.ceil(60 - (now - self.calls[0])))}
             else:
                 self.calls.append(now)
                 try:
