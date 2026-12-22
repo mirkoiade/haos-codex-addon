@@ -61,6 +61,7 @@ def validate(config):
     return config
 
 TOOLS = [
+    {"name":"home_admin_style_dashboard","description":"Apply native accent colors to existing TEST tiles without replacing views or touching Casa 3D.","inputSchema":{"type":"object","properties":{"expected_revision":{"type":"string","pattern":"^[a-f0-9]{64}$"}},"required":["expected_revision"],"additionalProperties":False},"annotations":{"readOnlyHint":False,"destructiveHint":True,"openWorldHint":False}},
     {"name":"home_admin_replace_home_view","description":"Replace only the Home view of the TEST dashboard, preserving every other view including 3D. Backup and revision check required.","inputSchema":{"type":"object","properties":{"view":{"type":"object"},"expected_revision":{"type":"string","pattern":"^[a-f0-9]{64}$"}},"required":["view","expected_revision"],"additionalProperties":False},"annotations":{"readOnlyHint":False,"destructiveHint":True,"openWorldHint":False}},
     {"name":"home_admin_restore_pilot_3d","description":"Copy the existing locally configured CASA 3D PILOTA view into the isolated test dashboard, preserving its existing controls. Backup and revision check required.","inputSchema":{"type":"object","properties":{"expected_revision":{"type":"string","pattern":"^[a-f0-9]{64}$"}},"required":["expected_revision"],"additionalProperties":False},"annotations":{"readOnlyHint":False,"destructiveHint":True,"openWorldHint":False}},
     {"name":"home_admin_revision","description":"Read revision of the isolated test dashboard.","inputSchema":{"type":"object","properties":{},"additionalProperties":False},"annotations":{"readOnlyHint":True}},
@@ -74,7 +75,7 @@ def valid(name,args):
         return set(args)=={"view","expected_revision"} and isinstance(args["view"],dict) and isinstance(args["expected_revision"],str) and re.fullmatch(r"[a-f0-9]{64}$",args["expected_revision"]) is not None
     if name=="home_admin_revision":
         return args=={}
-    if name=="home_admin_restore_pilot_3d":
+    if name in {"home_admin_restore_pilot_3d","home_admin_style_dashboard"}:
         return set(args)=={"expected_revision"} and isinstance(args["expected_revision"],str) and re.fullmatch(r"[a-f0-9]{64}",args["expected_revision"]) is not None
     return name=="home_admin_save_dashboard" and set(args)=={"config","expected_revision"} and isinstance(args["config"],dict) and isinstance(args["expected_revision"],str) and re.fullmatch(r"[a-f0-9]{64}",args["expected_revision"]) is not None
 
@@ -83,6 +84,8 @@ def run(name,args):
         raise PermissionError
     if name=="home_admin_revision":
         return {"revision":digest(house.query("lovelace/config",url_path=PATH))}
+    if name=="home_admin_style_dashboard":
+        return style_dashboard(**args)
     if name=="home_admin_restore_pilot_3d":
         return restore_pilot(**args)
     if name=="home_admin_replace_home_view":
@@ -181,3 +184,29 @@ def replace_home(view,expected_revision):
         raise ValueError("Unexpected home layout")
     config["views"][matches[0]]=view
     return persist(before,config)
+
+
+def styled_config(before):
+    config=json.loads(json.dumps(before))
+    colors={"light":"amber","switch":"amber","cover":"amber","climate":"blue","sensor":"teal"}
+    def walk(node):
+        if isinstance(node,dict):
+            if node.get("type")=="tile" and isinstance(node.get("entity"),str):
+                color=colors.get(node["entity"].split(".")[0])
+                if color:
+                    node["color"]=color
+            for key in ("sections","cards"):
+                for child in node.get(key,[]):
+                    walk(child)
+    for view in config["views"]:
+        if view.get("path") in {"home","luci","clima","energia","elettrodomestici","multimedia","sicurezza"}:
+            walk(view)
+    return config
+
+def style_dashboard(expected_revision):
+    if os.environ.get("HOUSE_ADMIN")!="1":
+        raise PermissionError
+    before=house.query("lovelace/config",url_path=PATH)
+    if digest(before)!=expected_revision:
+        raise ValueError("Stale revision")
+    return persist(before,styled_config(before))
