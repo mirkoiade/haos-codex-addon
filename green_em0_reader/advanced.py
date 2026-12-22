@@ -24,12 +24,16 @@ TOOLS += [
 TOOLS += [
     tool("home_advanced_assign_entity_area","Assign a registered entity to an existing area; require expected previous area.",{"entity_id":ENT,"area_id":{"type":"string"},"expected_area":{"type":["string","null"]}},["entity_id","area_id","expected_area"],False)
 ]
+TOOLS += [
+    tool("home_advanced_integration_audit","List integration domains and entry status, without credentials or configuration payloads.",{},[],True),
+    tool("home_advanced_reload_themes","Reload frontend themes through the fixed Home Assistant service.",{},[],False)
+]
 def enabled():
     return os.environ.get("HOUSE_ADVANCED")=="1" and os.environ.get("HOUSE_ADMIN")=="1"
 def valid(name,args):
     if not isinstance(args,dict):
         return False
-    if name in {"home_advanced_dashboard_audit","home_advanced_resources","home_advanced_check_config"}:
+    if name in {"home_advanced_dashboard_audit","home_advanced_resources","home_advanced_check_config","home_advanced_integration_audit","home_advanced_reload_themes"}:
         return args=={}
     if name=="home_advanced_command":
         return command_valid(args)
@@ -60,6 +64,12 @@ def replace(node,old,new):
 def run(name,args):
     if not enabled() or not valid(name,args):
         raise PermissionError
+    if name=="home_advanced_integration_audit":
+        rows=house._wire("config_entries/get")
+        return {"integrations":[house.fields(r,"domain state source disabled_by entry_id") for r in rows]}
+    if name=="home_advanced_reload_themes":
+        house._wire("call_service",domain="frontend",service="reload_themes",service_data={})
+        return {"accepted":True}
     if name=="home_advanced_resources":
         rows=house._wire("lovelace/resources")
         return {"resources":[{"type":house.safe(r.get("type")),"path":r["url"].split("?")[0]} for r in rows if isinstance(r.get("url"),str) and re.fullmatch(r"/(?:local|hacsfiles)/[a-zA-Z0-9_./-]+",r["url"].split("?")[0]) and not house.SECRET.search(r["url"].split("?")[0])]}
