@@ -1,0 +1,18 @@
+Casa Premium:
+  modes:
+    dark:
+      primary-color: "#FFB547"
+      accent-color: "#FFB547"
+      primary-background-color: "#17191D"
+      secondary-background-color: "#202328"
+      card-background-color: "#24272D"
+      ha-card-background: "#24272D"
+      primary-text-color: "#F4F4F5"
+      secondary-text-color: "#B8BDC7"
+      divider-color: "#363A42"
+      app-header-background-color: "#17191D"
+      app-header-text-color: "#F4F4F5"
+      ha-card-border-radius: "16px"
+      ha-card-border-color: "#363A42"
+      state-light-active-color: "#FFB547"
+      state-switch-active-color: "#FFB547"
