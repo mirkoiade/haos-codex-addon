@@ -10,8 +10,8 @@ import premium
 
 PATH = "casa-premium-test"
 BACKUP = Path("/data/casa-premium-admin")
-CARD_TYPES = {"tile","heading","grid","button","thermostat","weather-forecast","history-graph","custom:casa-3d-card-gha-45036025943-1","media-control","picture-entity"}
-KEYS = {"color","grid_options","columns","rows","heading_style","theme","title","path","icon","type","max_columns","sections","cards","views","entity","entities","name","heading","features","show_forecast","hours_to_show","tap_action","action","navigation_path","vertical","show_entity_picture","features_position","show_state","camera_view"}
+CARD_TYPES = {"tile","heading","grid","button","thermostat","weather-forecast","history-graph","custom:casa-3d-card-gha-45036025943-1","custom:button-card","media-control","picture-entity"}
+KEYS = {"color","grid_options","columns","rows","heading_style","theme","title","path","icon","type","max_columns","sections","cards","views","entity","entities","name","heading","features","show_forecast","hours_to_show","tap_action","action","navigation_path","vertical","show_entity_picture","features_position","show_state","camera_view","styles","card","icon","name","state","show_state","border-radius","background","padding","height","width","font-size","font-weight","border-radius"}
 FEATURES = {"cover-open-close","cover-position"}
 
 def digest(config):
@@ -118,6 +118,12 @@ def apply(config,expected_revision):
 
 def persist(before,config):
     # Require a durable backup before attempting any write.
+    if BACKUP.is_symlink() or (BACKUP.exists() and not BACKUP.is_dir()):
+        raise ValueError("Unsafe backup path")
+    BACKUP.mkdir(mode=0o700,parents=True,exist_ok=True)
+    if BACKUP.is_symlink() or BACKUP.stat().st_mode & 0o077:
+        raise ValueError("Unsafe backup permissions")
+    os.chmod(BACKUP,0o700)
     fd, backup_path = tempfile.mkstemp(prefix="dashboard-", suffix=".json", dir=BACKUP)
     with os.fdopen(fd,"w") as f:
         json.dump(before,f)
@@ -222,5 +228,6 @@ def premium_home(expected_revision):
     before=house.query("lovelace/config",url_path=PATH)
     if digest(before)!=expected_revision:
         raise ValueError("Stale revision")
-    config=premium.compose(before)
+    states={r["entity_id"]:r["state"] for r in house.query("get_states") if isinstance(r,dict) and isinstance(r.get("entity_id"),str)}
+    config=premium.compose(before,states)
     return persist(before,config)

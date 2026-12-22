@@ -1,4 +1,4 @@
-# Green Home Reader 0.4.0 · consultazione domestica
+# CASA Premium / Green Home Reader 0.6.0 · amministrazione avanzata
 
 Prototipo sperimentale HAOS aarch64, avvio manuale. Slug e cartella
 green_em0_reader conservati per compatibilità. Nessuna installazione automatica.
@@ -23,6 +23,42 @@ Il profilo si sceglie sul Green, mai con una richiesta MCP.
 | home_rule | entity_id di un'automazione o script. Struttura, condizioni, azioni e riferimenti filtrati. Per le scene usare home_states. |
 | home_dashboard | path facoltativo, ad esempio home-premium. Senza path usa la plancia predefinita. Indici delle viste, tipi di schede e riferimenti statici. |
 | home_system | kind core oppure backups. Stato Core, conteggi, date e metadati fino a dieci copie. Spazio e risorse solo se esposti come sensori. |
+
+## CASA Premium 0.6.0 — amministrazione opt-in
+
+Con `house_admin=true`, gli strumenti di amministrazione dashboard restano limitati alla sola dashboard
+`casa-premium-test`. Con `house_advanced=true` si richiede anche `house_admin=true` e il profilo
+`HOUSE_ADVANCED` aggiunge gli strumenti avanzati.
+
+Gli strumenti avanzati consentono:
+
+- audit delle entità statiche anche dentro configurazioni nested Casa 3D;
+- sostituzioni revisionate verso entità registrate, dello stesso dominio e disponibili;
+- assegnazione o modifica limitata di aree e campi registro entità/dispositivi;
+- elenco e configurazione limitata di automazioni, script e scene;
+- salvataggio atomico di `automations.yaml`, `scripts.yaml`, `scenes.yaml` o
+  `themes/casa_premium.yaml`, con backup, controllo symlink, revisione e validazione Core;
+- diagnostica filtrata Supervisor/Core/Host e reload espliciti;
+- reload tema e restart Core separato con conferma `RESTART_CORE`.
+
+Le dashboard e configurazioni originali, energia, riscaldamento e Casa 3D non vengono eliminate
+o riscritte: le operazioni di styling e premium agiscono solo sulla vista TEST o su campi espliciti.
+Le entità assenti o `unknown/unavailable` vengono escluse dal preflight premium senza creare
+nuovi mapping. La resa finale su iPad Air 2 dipende dalla versione Lovelace e deve essere verificata.
+
+Non sono esposti shell arbitraria, proxy API grezzo, lettura di segreti, esposizione pubblica,
+comandi fisici automatici o nuovi servizi a pagamento.
+
+## Rollback e verifica live
+
+Ogni modifica dashboard usa revisione, backup locale, write, readback e rollback automatico.
+Le modifiche YAML usano revisione SHA-256, file temporaneo a permessi `0600`, replace atomico,
+backup locale e ripristino se il controllo configurazione fallisce. Conservare comunque un backup
+completo Home Assistant prima di usare il profilo avanzato.
+
+I test forniti sono mockati. Non provano un'installazione reale. Prima del rilascio verificare
+manualmente su HAOS: entità disponibili, dashboard TEST, viste Casa 3D, integrazioni, temi,
+validazione configurazione, rollback, diagnostica Supervisor e restrizioni UID/tunnel.
 
 Tempi ISO 8601 con fuso, estremi nel passato. Suddividere le finestre lunghe.
 Risultati in JSON nel contenuto testuale. Per gli elenchi usare next_offset
