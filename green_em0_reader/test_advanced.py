@@ -120,3 +120,15 @@ class AdvancedTests(unittest.TestCase):
         with patch("advanced.rule_revision",side_effect=["0"*64,"0"*64]):
             with self.assertRaises(ValueError):
                 advanced.manage_rule(args)
+
+    def test_yaml_backup_failure_preserves_original(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            target=root/"automations.yaml"
+            original=b"[]\n"
+            target.write_bytes(original)
+            (root/".casa-backups").write_text("blocked")
+            with patch.dict("os.environ",{"HA_CONFIG_ROOT":d}):
+                with self.assertRaises(OSError):
+                    advanced.save_yaml({"path":"automations.yaml","content":"- alias: Test\n","expected_revision":hashlib.sha256(original).hexdigest()})
+            self.assertEqual(target.read_bytes(),original)
