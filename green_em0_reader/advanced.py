@@ -262,27 +262,60 @@ def manage_rule(a):
         before=rule_revision(kind)
         if a["expected_revision"]!=before:
             raise ValueError("Stale revision")
-        out=house._wire(base+"/create",config=a["config"])
-        after=rule_revision(kind)
-        if after==before:
-            raise ValueError("Create readback failed")
-        return {"accepted":True,"result":house.fields(out,"id entity_id") if isinstance(out,dict) else {"accepted":True},"revision":after}
+        try:
+            out=house._wire(base+"/create",config=a["config"])
+            after=rule_revision(kind)
+            if after==before or not isinstance(out,dict):
+                raise ValueError("Create readback failed")
+            entity_id=out.get("entity_id")
+            if not isinstance(entity_id,str) or not re.fullmatch(r"^(automation|script|scene)\.[a-z0-9_]+$",entity_id):
+                raise ValueError("Invalid create readback")
+            row=house._wire(base+"/config",entity_id=entity_id)
+            if not isinstance(row,dict) or row.get("config") != a["config"]:
+                raise ValueError("Create config readback failed")
+        except Exception:
+            if isinstance(locals().get("out"),dict) and isinstance(out.get("entity_id"),str):
+                house._wire(base+"/delete",entity_id=out["entity_id"])
+            raise
+        return {"accepted":True,"result":house.fields(out,"id entity_id"),"revision":after}
     if action=="update":
         before=rule_revision(kind)
         if a["expected_revision"]!=before:
             raise ValueError("Stale revision")
-        house._wire(base+"/update",entity_id=a["entity_id"],config=a["config"])
-        after=rule_revision(kind)
-        if after==before:
-            raise ValueError("Update readback failed")
+        previous=house._wire(base+"/config",entity_id=a["entity_id"])
+        if not isinstance(previous,dict) or "config" not in previous:
+            raise ValueError("Unknown rule")
+        try:
+            house._wire(base+"/update",entity_id=a["entity_id"],config=a["config"])
+            after=rule_revision(kind)
+            row=house._wire(base+"/config",entity_id=a["entity_id"])
+            if after==before or not isinstance(row,dict) or row.get("config") != a["config"]:
+                raise ValueError("Update readback failed")
+        except Exception:
+            house._wire(base+"/update",entity_id=a["entity_id"],config=previous["config"])
+            restored=house._wire(base+"/config",entity_id=a["entity_id"])
+            if not isinstance(restored,dict) or restored.get("config") != previous["config"]:
+                raise RuntimeError("Rollback verification failed")
+            raise
         return {"accepted":True,"entity_id":a["entity_id"],"revision":after}
     before=rule_revision(kind)
     if a["expected_revision"]!=before:
         raise ValueError("Stale revision")
-    house._wire(base+"/delete",entity_id=a["entity_id"])
-    after=rule_revision(kind)
-    if after==before:
-        raise ValueError("Delete readback failed")
+    previous=house._wire(base+"/config",entity_id=a["entity_id"])
+    if not isinstance(previous,dict) or "config" not in previous:
+        raise ValueError("Unknown rule")
+    try:
+        house._wire(base+"/delete",entity_id=a["entity_id"])
+        after=rule_revision(kind)
+        row=house._wire(base+"/config",entity_id=a["entity_id"])
+        if after==before or isinstance(row,dict):
+            raise ValueError("Delete readback failed")
+    except Exception:
+        house._wire(base+"/create",config=previous["config"])
+        restored=house._wire(base+"/config",entity_id=a["entity_id"])
+        if not isinstance(restored,dict) or restored.get("config") != previous["config"]:
+            raise RuntimeError("Rollback verification failed")
+        raise
     return {"accepted":True,"entity_id":a["entity_id"],"revision":after}
 
 def rule_revision(kind):
@@ -334,14 +367,22 @@ def save_yaml(a):
     target.parent.mkdir(parents=True,exist_ok=True)
     fd,tmp=tempfile.mkstemp(prefix=".casa-",suffix=".yaml",dir=target.parent)
     backup=None
+    backup_dir=target.parent/".casa-backups"
     try:
+        if backup_dir.exists() and backup_dir.is_symlink():
+            raise ValueError("Unsafe backup path")
         os.fchmod(fd,0o600)
         with os.fdopen(fd,"wb") as f:
             f.write(content)
             f.flush()
             os.fsync(f.fileno())
         if target.exists():
-            fd2,backup=tempfile.mkstemp(prefix=".casa-backup-",suffix=".yaml",dir=target.parent)
+            backup_dir.mkdir(mode=0o700,parents=True,exist_ok=True)
+            os.chmod(backup_dir,0o700)
+            if backup_dir.is_symlink():
+                raise ValueError("Unsafe backup path")
+            fd2,backup_path=tempfile.mkstemp(prefix=f"{target.name}.",suffix=".backup",dir=backup_dir)
+            backup=Path(backup_path)
             os.fchmod(fd2,0o600)
             with os.fdopen(fd2,"wb") as f:
                 f.write(before)
@@ -354,16 +395,27 @@ def save_yaml(a):
     except Exception:
         if target.exists():
             if backup:
-                os.replace(backup,target)
+                restore_fd,restore_tmp=tempfile.mkstemp(prefix=".casa-rollback-",suffix=".yaml",dir=target.parent)
+                try:
+                    os.fchmod(restore_fd,0o600)
+                    with os.fdopen(restore_fd,"wb") as f:
+                        f.write(backup.read_bytes())
+                        f.flush()
+                        os.fsync(f.fileno())
+                    os.replace(restore_tmp,target)
+                finally:
+                    Path(restore_tmp).unlink(missing_ok=True)
+                if target.read_bytes()!=before:
+                    raise RuntimeError("Rollback verification failed")
             else:
                 target.unlink(missing_ok=True)
         elif backup:
             os.replace(backup,target)
+            if target.read_bytes()!=before:
+                raise RuntimeError("Rollback verification failed")
         raise
     finally:
         Path(tmp).unlink(missing_ok=True)
-        if backup:
-            Path(backup).unlink(missing_ok=True)
     after=target.read_bytes()
     return {"accepted":True,"path":a["path"],"revision":hashlib.sha256(after).hexdigest(),"backup_created":backup is not None}
 
@@ -424,13 +476,18 @@ def edit_entity_registry(a):
         if not any(r.get("area_id")==a["area_id"] for r in house.query("config/area_registry/list")):
             raise ValueError("Unknown area")
     fields={k:a[k] for k in ("name","icon","area_id","disabled_by") if k in a}
-    house._wire("config/entity_registry/update",entity_id=a["entity_id"],**fields)
-    after=next((r for r in house.query("config/entity_registry/list") if r.get("entity_id")==a["entity_id"]),None)
-    if after is None:
-        raise ValueError("Readback failed")
-    for key,value in fields.items():
-        if after.get(key)!=value:
+    try:
+        house._wire("config/entity_registry/update",entity_id=a["entity_id"],**fields)
+        after=next((r for r in house.query("config/entity_registry/list") if r.get("entity_id")==a["entity_id"]),None)
+        if after is None or any(after.get(key)!=value for key,value in fields.items()):
             raise ValueError("Readback failed")
+    except Exception:
+        rollback={key:before.get(key) for key in fields}
+        house._wire("config/entity_registry/update",entity_id=a["entity_id"],**rollback)
+        restored=next((r for r in house.query("config/entity_registry/list") if r.get("entity_id")==a["entity_id"]),None)
+        if not restored or any(restored.get(key)!=value for key,value in rollback.items()):
+            raise RuntimeError("Rollback verification failed")
+        raise
     return {"entity_id":a["entity_id"],"updated":list(fields),"revision":registry_revision("entity")}
 
 def device_registry_valid(a):
@@ -456,13 +513,18 @@ def edit_device_registry(a):
         if not any(r.get("area_id")==a["area_id"] for r in house.query("config/area_registry/list")):
             raise ValueError("Unknown area")
     fields={k:a[k] for k in ("name_by_user","area_id") if k in a}
-    house._wire("config/device_registry/update",device_id=a["device_id"],**fields)
-    after=next((r for r in house.query("config/device_registry/list") if r.get("id")==a["device_id"]),None)
-    if after is None:
-        raise ValueError("Readback failed")
-    for key,value in fields.items():
-        if after.get(key)!=value:
+    try:
+        house._wire("config/device_registry/update",device_id=a["device_id"],**fields)
+        after=next((r for r in house.query("config/device_registry/list") if r.get("id")==a["device_id"]),None)
+        if after is None or any(after.get(key)!=value for key,value in fields.items()):
             raise ValueError("Readback failed")
+    except Exception:
+        rollback={key:before.get(key) for key in fields}
+        house._wire("config/device_registry/update",device_id=a["device_id"],**rollback)
+        restored=next((r for r in house.query("config/device_registry/list") if r.get("id")==a["device_id"]),None)
+        if not restored or any(restored.get(key)!=value for key,value in rollback.items()):
+            raise RuntimeError("Rollback verification failed")
+        raise
     return {"device_id":a["device_id"],"updated":list(fields),"revision":registry_revision("device")}
 
 def area_valid(a):

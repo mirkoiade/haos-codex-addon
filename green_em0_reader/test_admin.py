@@ -106,6 +106,20 @@ class AdminTests(unittest.TestCase):
 
 
 class PremiumTests(unittest.TestCase):
+    def test_premium_layout_is_responsive_and_preserves_amber_theme(self):
+        import premium
+        pilot={"path":"casa-3d","cards":[{"type":"custom:casa-3d-card-gha-45036025943-1","opaque":{"x":1}}]}
+        before={"views":[{"path":"home"},pilot]}
+        after=premium.compose(before,{"light.present":"on"})
+        home=after["views"][0]
+        self.assertEqual(home["grid_options"],{"columns":12,"rows":12})
+        self.assertEqual(home["max_columns"],3)
+        self.assertEqual(home["theme"],"Casa Premium")
+        serialized=json.dumps(after)
+        self.assertIn("#24272D",serialized)
+        self.assertIn("#FFB547",serialized)
+        for section in home["sections"]:
+            self.assertEqual(section["grid_options"],{"columns":12,"rows":6})
     def test_composition_preserves_original(self):
         import premium
         pilot={"path":"casa-3d","cards":[{"type":"custom:casa-3d-card-gha-45036025943-1","opaque":{"x":1}}]}

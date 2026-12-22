@@ -7,7 +7,8 @@
 - Restart Core separato con conferma testuale; nessuna shell arbitraria o proxy API.
 - Preflight entità e fallback responsive per premium home, preservando esattamente le configurazioni Casa 3D esistenti.
 - Profili HOUSE_ADMIN e HOUSE_ADVANCED disabilitati per default.
-- Test mockati, smoke check ARM64 e CI sui PR verso `codex/advanced-admin-060`.
+- Test mockati (46), smoke check amd64/ARM64 e CI sui PR verso `codex/advanced-admin-060`.
+- Rollback con readback registri entità/dispositivi, rollback delle automazioni/script/scene e backup YAML persistente.
 
 ## 0.3.1
 

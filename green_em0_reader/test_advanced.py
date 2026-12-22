@@ -78,3 +78,45 @@ class AdvancedTests(unittest.TestCase):
                 result=advanced.edit_entity_registry(args)
         self.assertEqual(result["updated"],["name","area_id"])
         wire.assert_called_with("config/entity_registry/update",entity_id="light.a",name="Living light",area_id="living_room")
+
+    @patch.dict("os.environ",{"HOUSE_ADVANCED":"1","HOUSE_ADMIN":"1","HA_CONFIG_ROOT":"/tmp/casa-config"},clear=True)
+    @patch("advanced.check_config",return_value={"valid":False})
+    def test_yaml_validation_failure_rolls_back_and_keeps_backup(self,check):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            content="- alias: Casa\n  state: on\n"
+            (root/"automations.yaml").write_text(content)
+            revision=hashlib.sha256(content.encode()).hexdigest()
+            with patch.dict("os.environ",{"HA_CONFIG_ROOT":d,"HOUSE_ADVANCED":"1","HOUSE_ADMIN":"1"}):
+                with self.assertRaises(ValueError):
+                    advanced.save_yaml({"path":"automations.yaml","content":"- alias: Casa\n  state: off\n","expected_revision":revision})
+            self.assertEqual((root/"automations.yaml").read_text(),content)
+            backups=list((root/".casa-backups").glob("automations.yaml.*.backup"))
+            self.assertEqual(len(backups),1)
+            self.assertEqual(backups[0].read_text(),content)
+
+    @patch("house._wire")
+    def test_rule_update_readback_and_rollback(self,wire):
+        wire.side_effect=[
+            {"config":{"alias":"Old"}},
+            None,
+            {"config":{"alias":"New"}},
+        ]
+        args={"kind":"automation","action":"update","entity_id":"automation.test","config":{"alias":"New"},"expected_revision":"0"*64}
+        with patch("advanced.rule_revision",side_effect=["0"*64,"1"*64,"1"*64]):
+            result=advanced.manage_rule(args)
+        self.assertTrue(result["accepted"])
+
+    @patch("house._wire")
+    def test_rule_update_failure_rolls_back(self,wire):
+        wire.side_effect=[
+            {"config":{"alias":"Old"}},
+            None,
+            {"config":{"alias":"Wrong"}},
+            None,
+            {"config":{"alias":"Old"}},
+        ]
+        args={"kind":"automation","action":"update","entity_id":"automation.test","config":{"alias":"New"},"expected_revision":"0"*64}
+        with patch("advanced.rule_revision",side_effect=["0"*64,"0"*64]):
+            with self.assertRaises(ValueError):
+                advanced.manage_rule(args)

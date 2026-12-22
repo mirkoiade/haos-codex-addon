@@ -15,6 +15,13 @@ ALLOWED = {*REG.values(), *RULES.values(), "get_states", "get_config", "backup/i
            "history/history_during_period", "recorder/statistics_during_period", "lovelace/config",
            "config/automation/list","config/automation/config","config/script/list","config/script/config","config/scene/list","config/scene/config",
            "supervisor/info","core/info","host/info","supervisor/addons"}
+WRITES = {
+    "call_service","lovelace/config/save","config_entries/get","lovelace/resources",
+    "config/entity_registry/update","config/device_registry/update","config/area_registry/update",
+    "config/automation/create","config/automation/update","config/automation/delete",
+    "config/script/create","config/script/update","config/script/delete",
+    "config/scene/create","config/scene/update","config/scene/delete",
+}
 SECRET = re.compile(r"password|secret|token|credential|api_?key|private_key|webhook|bearer|://|sk-|[A-Za-z0-9]{45}", re.I)
 ENTITY = r"^[a-z0-9_]+\.[a-z0-9_]+$"
 STAT = r"^[a-z0-9_]+[.:][a-z0-9_]+$"
@@ -75,6 +82,8 @@ def query(op, **params):
 
 
 def _wire(op, **params):
+    if op not in ALLOWED and op not in WRITES:
+        raise ValueError
     with connect("ws://supervisor/core/websocket", proxy=None, open_timeout=5,
                  close_timeout=1, max_size=8*1024*1024, compression=None) as conn:
         def receive():
