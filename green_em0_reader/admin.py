@@ -35,7 +35,7 @@ def validate(config):
                 raise ValueError("Invalid entities")
             if "tap_action" in node:
                 a=node["tap_action"]
-                if not isinstance(a,dict) or not (a=={"action":"toggle"} or (set(a)=={"action","navigation_path"} and a["action"]=="navigate" and re.fullmatch(r"/casa-premium-test/[a-z0-9_-]+",a["navigation_path"])):
+                if not isinstance(a,dict) or not (a=={"action":"toggle"} or (set(a)=={"action","navigation_path"} and a["action"]=="navigate" and re.fullmatch(r"/casa-premium-test/[a-z0-9_-]+",a["navigation_path"]))):
                     raise ValueError("Unsupported action")
             for v in node.values():
                 walk(v,depth+1)
