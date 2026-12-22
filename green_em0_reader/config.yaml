@@ -13,8 +13,10 @@ options:
   tunnel_id: ""
   runtime_key: ""
   house_readonly: false
+  house_admin: false
 schema:
   em0_entity: str
   tunnel_id: str
   runtime_key: password
   house_readonly: bool
+  house_admin: bool
