@@ -65,3 +65,11 @@ class AdminTests(unittest.TestCase):
             self.assertEqual(admin.replace_home(view,admin.digest(before))["revision"],admin.digest(after))
             self.assertEqual(json.loads(next(Path(d).iterdir()).read_text()),before)
         wire.assert_called_once_with("lovelace/config/save",url_path=admin.PATH,config=after)
+
+    def test_native_style(self):
+        card={"type":"tile","entity":"light.a","color":"amber","grid_options":{"columns":6,"rows":2}}
+        config={"views":[{"path":"home","type":"sections","sections":[{"type":"grid","cards":[card]}]}]}
+        self.assertEqual(admin.validate(config),config)
+        for extra in [{"color":"arbitrary"},{"grid_options":{"columns":99}},{"theme":"unknown"},{"card_mod":{"style":"anything"}}]:
+            with self.assertRaises(ValueError):
+                admin.validate({"views":[{"cards":[dict(card,**extra)]}]})
