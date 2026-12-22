@@ -51,6 +51,7 @@ def validate(config):
     return config
 
 TOOLS = [
+    {"name":"home_admin_replace_home_view","description":"Replace only the Home view of the TEST dashboard, preserving every other view including 3D. Backup and revision check required.","inputSchema":{"type":"object","properties":{"view":{"type":"object"},"expected_revision":{"type":"string","pattern":"^[a-f0-9]{64}$"}},"required":["view","expected_revision"],"additionalProperties":False},"annotations":{"readOnlyHint":False,"destructiveHint":True,"openWorldHint":False}},
     {"name":"home_admin_restore_pilot_3d","description":"Copy the existing locally configured CASA 3D PILOTA view into the isolated test dashboard, preserving its existing controls. Backup and revision check required.","inputSchema":{"type":"object","properties":{"expected_revision":{"type":"string","pattern":"^[a-f0-9]{64}$"}},"required":["expected_revision"],"additionalProperties":False},"annotations":{"readOnlyHint":False,"destructiveHint":True,"openWorldHint":False}},
     {"name":"home_admin_revision","description":"Read revision of the isolated test dashboard.","inputSchema":{"type":"object","properties":{},"additionalProperties":False},"annotations":{"readOnlyHint":True}},
     {"name":"home_admin_save_dashboard","description":"Replace only casa-premium-test after local opt-in, backup and revision check.","inputSchema":{"type":"object","properties":{"config":{"type":"object"},"expected_revision":{"type":"string","pattern":"^[a-f0-9]{64}$"}},"required":["config","expected_revision"],"additionalProperties":False},"annotations":{"readOnlyHint":False,"destructiveHint":True,"openWorldHint":False}}
@@ -59,6 +60,8 @@ TOOLS = [
 def valid(name,args):
     if not isinstance(args,dict):
         return False
+    if name=="home_admin_replace_home_view":
+        return set(args)=={"view","expected_revision"} and isinstance(args["view"],dict) and isinstance(args["expected_revision"],str) and re.fullmatch(r"[a-f0-9]{64}$",args["expected_revision"]) is not None
     if name=="home_admin_revision":
         return args=={}
     if name=="home_admin_restore_pilot_3d":
@@ -72,6 +75,8 @@ def run(name,args):
         return {"revision":digest(house.query("lovelace/config",url_path=PATH))}
     if name=="home_admin_restore_pilot_3d":
         return restore_pilot(**args)
+    if name=="home_admin_replace_home_view":
+        return replace_home(**args)
     return apply(**args)
 
 def apply(config,expected_revision):
@@ -136,5 +141,33 @@ def restore_pilot(expected_revision):
     matches=[i for i,v in enumerate(config["views"]) if v.get("path")=="casa-3d"]
     if len(matches)!=1:
         raise ValueError("Unexpected destination layout")
+    config["views"][matches[0]]=view
+    return persist(before,config)
+
+
+def replace_home(view,expected_revision):
+    if os.environ.get("HOUSE_ADMIN")!="1":
+        raise PermissionError
+    validate({"views":[view]})
+    if view.get("path")!="home":
+        raise ValueError("Invalid home path")
+    registered={r["entity_id"] for r in house.query("get_states")}
+    def refs(node):
+        if isinstance(node,dict):
+            if "entity" in node:
+                yield node["entity"]
+            yield from node.get("entities",[])
+            for k in ("sections","cards"):
+                for child in node.get(k,[]):
+                    yield from refs(child)
+    if set(refs(view))-registered:
+        raise ValueError("Unknown entity reference")
+    before=house.query("lovelace/config",url_path=PATH)
+    if digest(before)!=expected_revision:
+        raise ValueError("Stale revision")
+    config=json.loads(json.dumps(before))
+    matches=[i for i,v in enumerate(config["views"]) if v.get("path")=="home"]
+    if len(matches)!=1:
+        raise ValueError("Unexpected home layout")
     config["views"][matches[0]]=view
     return persist(before,config)
