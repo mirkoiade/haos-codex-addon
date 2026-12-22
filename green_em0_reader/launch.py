@@ -38,7 +38,7 @@ def main():
         subprocess.Popen(["/usr/local/bin/python3", "-I", "-B", "/app/broker.py", str(sock.fileno())],
                          pass_fds=(sock.fileno(),), user=READER, group=READER, extra_groups=[],
                          env={**base, "SUPERVISOR_TOKEN": token, "EM0_ENTITY": entity,
-                              "HOUSE_ADMIN": "1" if admin_enabled else "0", "HOUSE_READONLY": "1" if conf.get("house_readonly") is True else "0"})
+                              "HOUSE_ADVANCED": "1" if admin_enabled and conf.get("house_advanced") is True else "0", "HOUSE_ADMIN": "1" if admin_enabled else "0", "HOUSE_READONLY": "1" if conf.get("house_readonly") is True else "0"})
     os.setgroups([])
     os.setgid(CLIENT)
     os.setuid(CLIENT)
