@@ -367,6 +367,7 @@ def save_yaml(a):
     target.parent.mkdir(parents=True,exist_ok=True)
     fd,tmp=tempfile.mkstemp(prefix=".casa-",suffix=".yaml",dir=target.parent)
     backup=None
+    replaced=False
     backup_dir=target.parent/".casa-backups"
     try:
         if backup_dir.exists() and backup_dir.is_symlink():
@@ -389,10 +390,13 @@ def save_yaml(a):
                 f.flush()
                 os.fsync(f.fileno())
         os.replace(tmp,target)
+        replaced=True
         result=check_config()
         if not result.get("valid"):
             raise ValueError("Config validation failed")
     except Exception:
+        if not replaced:
+            raise
         if target.exists():
             if backup:
                 restore_fd,restore_tmp=tempfile.mkstemp(prefix=".casa-rollback-",suffix=".yaml",dir=target.parent)
