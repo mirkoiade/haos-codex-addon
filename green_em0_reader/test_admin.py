@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest.mock import patch
 import tempfile
@@ -29,3 +30,24 @@ class AdminTests(unittest.TestCase):
             self.assertTrue(result["backup_created"])
             self.assertEqual(len(list(Path(d).iterdir())),1)
         wire.assert_called_once_with("lovelace/config/save",url_path=admin.PATH,config=CONFIG)
+
+    @patch.dict("os.environ",{"HOUSE_ADMIN":"1"})
+    @patch("house.query")
+    @patch("house._wire")
+    def test_restore_pilot(self,wire,query):
+        card={"type":"custom:casa-3d-card-gha-45036025943-1","writes_enabled":True,"mapping":{"light":{"entity":"light.a","allow":["toggle"]}}}
+        before={"views":[CONFIG["views"][0],{"path":"casa-3d","cards":[{"type":card["type"]}]}]}
+        pilot={"views":[{"title":"Pilot","path":"casa-3d-collaudo","cards":[card]}]}
+        after={"views":[before["views"][0],dict(pilot["views"][0],title="Casa 3D",path="casa-3d",icon="mdi:home-floor-0")]}
+        query.side_effect=[before,pilot,after]
+        with tempfile.TemporaryDirectory() as d, patch.object(admin,"BACKUP",Path(d)):
+            self.assertEqual(admin.restore_pilot(admin.digest(before))["revision"],admin.digest(after))
+            self.assertEqual(json.loads(next(Path(d).iterdir()).read_text()),before)
+        wire.assert_called_once_with("lovelace/config/save",url_path=admin.PATH,config=after)
+    @patch.dict("os.environ",{"HOUSE_ADMIN":"1"})
+    @patch("house.query",return_value=CONFIG)
+    @patch("house._wire")
+    def test_restore_stale(self,wire,query):
+        with self.assertRaises(ValueError):
+            admin.restore_pilot("0"*64)
+        wire.assert_not_called()
