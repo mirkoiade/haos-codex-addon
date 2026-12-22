@@ -56,9 +56,14 @@ def compose(before, states=None):
         def available(entity):
             return isinstance(entity,str) and entity in states and states[entity] not in ("unknown","unavailable",None)
         def clean(node):
+            if isinstance(node,dict) and node.get("type")=="custom:casa-3d-card-gha-45036025943-1":
+                return node
             if isinstance(node,list):
                 cleaned=[]
                 for child in node:
+                    if isinstance(child,dict) and child.get("type")=="custom:casa-3d-card-gha-45036025943-1":
+                        cleaned.append(child)
+                        continue
                     if isinstance(child,dict) and isinstance(child.get("entity"),str):
                         if not available(child["entity"]):
                             continue
@@ -72,7 +77,7 @@ def compose(before, states=None):
             if isinstance(node,dict):
                 return {key:clean(value) for key,value in node.items()}
             return node
-        config=clean(config)
+        config["views"][homes[0]]=clean(config["views"][homes[0]])
     for view in config["views"]:
         if view.get("path")=="home" and view.get("type")=="sections":
             view["grid_options"]={"columns":12,"rows":12}
