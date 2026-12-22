@@ -3,6 +3,7 @@
 import json
 import house
 import admin
+import advanced
 import math
 import sys
 import time
@@ -97,6 +98,7 @@ class Server:
         self.calls = deque()
         self.expanded = os.environ.get("HOUSE_READONLY") == "1"
         self.admin = os.environ.get("HOUSE_ADMIN") == "1"
+        self.advanced = advanced.enabled()
 
     def handle(self, msg):
         if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or not isinstance(msg.get("method"), str):
@@ -113,16 +115,17 @@ class Server:
             version = p.get("protocolVersion")
             out = {"protocolVersion": version if version in VERSIONS else VERSIONS[0],
                    "capabilities": {"tools": {}},
-                   "serverInfo": {"name": "green-em0", "version": "0.5.0"}}
+                   "serverInfo": {"name": "green-em0", "version": "0.6.0"}}
         elif method == "ping":
             out = {}
         elif method == "tools/list":
-            out = {"tools": [TOOL] + (house.TOOLS if self.expanded else []) + (admin.TOOLS if self.admin else [])}
+            out = {"tools": [TOOL] + (house.TOOLS if self.expanded else []) + (admin.TOOLS if self.admin else []) + (advanced.TOOLS if self.advanced else [])}
         elif method == "tools/call":
             name, args = p.get("name"), p.get("arguments", {})
             em0 = name == TOOL["name"] and args == {}
+            advanced_call = self.advanced and advanced.valid(name,args)
             admin_call = self.admin and admin.valid(name, args)
-            if (not (em0 or admin_call or self.expanded and house.valid(name, args))
+            if (not (em0 or advanced_call or admin_call or self.expanded and house.valid(name, args))
                     or set(p) - {"name", "arguments", "_meta"}):
                 return error(i, -32602, "Invalid tool or arguments")
             now = time.monotonic()
@@ -133,7 +136,7 @@ class Server:
             else:
                 self.calls.append(now)
                 try:
-                    data = read() if em0 else admin.run(name,args) if admin_call else house.run(name, args)
+                    data = read() if em0 else advanced.run(name,args) if advanced_call else admin.run(name,args) if admin_call else house.run(name, args)
                 except PermissionError:
                     data = {"quality": "access_denied"}
                 except TimeoutError:

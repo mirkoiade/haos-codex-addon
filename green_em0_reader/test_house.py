@@ -31,6 +31,8 @@ class House(unittest.TestCase):
         for op in ("call_service","lovelace/config/save","backup/delete","execute_script"):
             with self.assertRaises(ValueError):
                 house.query(op)
+        with self.assertRaises(ValueError):
+            house._wire("raw/arbitrary_operation")
 
     @patch("house.query")
     def test_presence(self,q):
