@@ -4,6 +4,7 @@ import re
 import json
 import house
 import admin
+from http.client import HTTPConnection
 
 REV={"type":"string","pattern":"^[a-f0-9]{64}$"}
 ENT={"type":"string","pattern":house.ENTITY}
@@ -13,13 +14,22 @@ TOOLS=[
     tool("home_advanced_dashboard_audit","Inspect all static entity references including nested 3D configuration in TEST; no raw payloads.",{},[],True),
     tool("home_advanced_replace_entity","Replace an exact static entity reference in TEST only, including 3D, with a registered same-domain entity. Backup and revision required.",{"old_entity":ENT,"new_entity":ENT,"expected_revision":REV},["old_entity","new_entity","expected_revision"],False)
 ]
+SERVICES={"switch":{"turn_on","turn_off"},"climate":{"set_temperature","set_hvac_mode"}}
+TARGETS={"switch.shelly1_34945479f0b3","switch.shelly1_3494547a62e8","switch.shelly1_34945478d5db","switch.luce_mobile_ingresso","climate.samsung_windfree_208","climate.windfree_210"}
+TOOLS += [
+    tool("home_advanced_command","Execute an allowed lighting or climate service on one verified entity.",{"entity_id":ENT,"service":{"type":"string"},"temperature":{"type":"number"},"hvac_mode":{"type":"string"}},["entity_id","service"],False),
+    tool("home_advanced_resources","List frontend resource types and local paths, excluding external URLs and query strings.",{},[],True),
+    tool("home_advanced_check_config","Run Home Assistant configuration validation; return result only.",{},[],True)
+]
 def enabled():
     return os.environ.get("HOUSE_ADVANCED")=="1" and os.environ.get("HOUSE_ADMIN")=="1"
 def valid(name,args):
     if not isinstance(args,dict):
         return False
-    if name=="home_advanced_dashboard_audit":
+    if name in {"home_advanced_dashboard_audit","home_advanced_resources","home_advanced_check_config"}:
         return args=={}
+    if name=="home_advanced_command":
+        return command_valid(args)
     if name!="home_advanced_replace_entity" or set(args)!={"old_entity","new_entity","expected_revision"}:
         return False
     return all(isinstance(args[k],str) and re.fullmatch(p,args[k]) for k,p in (("old_entity",house.ENTITY),("new_entity",house.ENTITY),("expected_revision",REV["pattern"])))
@@ -45,6 +55,13 @@ def replace(node,old,new):
 def run(name,args):
     if not enabled() or not valid(name,args):
         raise PermissionError
+    if name=="home_advanced_resources":
+        rows=house._wire("lovelace/resources")
+        return {"resources":[{"type":house.safe(r.get("type")),"path":r["url"].split("?")[0]} for r in rows if isinstance(r.get("url"),str) and re.fullmatch(r"/(?:local|hacsfiles)/[a-zA-Z0-9_./-]+",r["url"].split("?")[0]) and not house.SECRET.search(r["url"].split("?")[0])]}
+    if name=="home_advanced_check_config":
+        return check_config()
+    if name=="home_advanced_command":
+        return command(args)
     before=house.query("lovelace/config",url_path=admin.PATH)
     states={r["entity_id"]:r["state"] for r in house.query("get_states")}
     refs=list(references(before))
@@ -59,3 +76,38 @@ def run(name,args):
     if admin.digest(before)!=args["expected_revision"] or old==new or old.split(".")[0]!=new.split(".")[0] or new not in states or states[new] in ("unknown","unavailable") or old not in {e for e,p in refs} or house.SECRET.search(old) or house.SECRET.search(new):
         raise ValueError("Invalid replacement")
     return admin.persist(before,replace(before,old,new))
+
+def command_valid(a):
+    if not isinstance(a,dict) or not {"entity_id","service"}<=set(a) or set(a)-{"entity_id","service","temperature","hvac_mode"}:
+        return False
+    e,s=a["entity_id"],a["service"]
+    if not isinstance(e,str) or e not in TARGETS or not isinstance(s,str) or s not in SERVICES.get(e.split(".")[0],set()):
+        return False
+    if s=="set_temperature":
+        return set(a)=={"entity_id","service","temperature"} and type(a["temperature"]) in (int,float) and 16<=a["temperature"]<=30
+    if s=="set_hvac_mode":
+        return set(a)=={"entity_id","service","hvac_mode"} and a["hvac_mode"] in ("off","heat","cool","auto","dry","fan_only")
+    return set(a)=={"entity_id","service"}
+
+def command(a):
+    e,s=a["entity_id"],a["service"]
+    states={r["entity_id"]:r for r in house.query("get_states")}
+    if e not in states or states[e]["state"] in ("unknown","unavailable"):
+        raise ValueError("Unavailable entity")
+    data={k:v for k,v in a.items() if k in ("temperature","hvac_mode")}
+    house._wire("call_service",domain=e.split(".")[0],service=s,target={"entity_id":e},service_data=data)
+    after=next((r for r in house.query("get_states") if r["entity_id"]==e),None)
+    return {"accepted":True,"state":house.snapshot(after) if after else None}
+
+def check_config():
+    conn=HTTPConnection("supervisor",timeout=30)
+    try:
+        conn.request("POST","/core/api/config/core/check_config",headers={"Authorization":"Bearer "+os.environ["SUPERVISOR_TOKEN"],"Content-Type":"application/json"},body="{}")
+        response=conn.getresponse()
+        raw=response.read(65537)
+        if response.status!=200 or len(raw)>65536:
+            raise ValueError("Config check failed")
+        result=json.loads(raw)
+        return {"valid":result.get("result")=="valid"}
+    finally:
+        conn.close()
