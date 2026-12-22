@@ -90,3 +90,19 @@ class AdminTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             admin.style_dashboard("0"*64)
         wire.assert_not_called()
+
+
+class PremiumTests(unittest.TestCase):
+    def test_composition_preserves_original(self):
+        import premium
+        pilot={"path":"casa-3d","cards":[{"type":"custom:casa-3d-card-gha-45036025943-1","opaque":{"x":1}}]}
+        before={"views":[{"path":"home"},pilot,{"path":"energia","cards":[]}]}
+        after=premium.compose(before)
+        self.assertEqual(after["views"][1:],before["views"][1:])
+        self.assertEqual(after["views"][0]["sections"][1]["cards"][1],pilot["cards"][0])
+        self.assertEqual(before["views"][0],{"path":"home"})
+        self.assertEqual(premium.compose(after),after)
+    def test_missing_pilot_rejected(self):
+        import premium
+        with self.assertRaises(ValueError):
+            premium.compose({"views":[{"path":"home"}]})
