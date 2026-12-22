@@ -141,3 +141,14 @@ class PremiumTests(unittest.TestCase):
         entities=[card.get("entity") for section in after["views"][0]["sections"] for card in section.get("cards",[]) if isinstance(card,dict) and card.get("entity")]
         self.assertNotIn("person.mirko",entities)
         self.assertIn(pilot["cards"][0],after["views"][1]["cards"])
+
+    def test_preflight_preserves_nested_pilot_and_other_views(self):
+        import premium
+        pilot={"path":"casa-3d","cards":[{"type":"custom:casa-3d-card-gha-45036025943-1","entity":"light.offline","mapping":[{"entity":"light.offline"},{"entities":["light.offline"]}]}]}
+        energy={"path":"energia","cards":[{"type":"history-graph","entities":["sensor.offline"]}]}
+        heating={"path":"riscaldamento","cards":[{"type":"tile","entity":"climate.offline"}]}
+        before={"views":[{"path":"home"},pilot,energy,heating]}
+        after=premium.compose(before,{})
+        self.assertEqual(after["views"][1:],before["views"][1:])
+        self.assertEqual(after["views"][0]["sections"][1]["cards"][1],pilot["cards"][0])
+        self.assertEqual(premium.compose(after,{}),after)
