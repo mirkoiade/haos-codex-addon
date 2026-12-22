@@ -51,3 +51,17 @@ class AdminTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             admin.restore_pilot("0"*64)
         wire.assert_not_called()
+
+    @patch.dict("os.environ",{"HOUSE_ADMIN":"1"})
+    @patch("house.query")
+    @patch("house._wire")
+    def test_replace_home_preserves_pilot(self,wire,query):
+        pilot={"path":"casa-3d","cards":[{"type":"custom:casa-3d-card-gha-45036025943-1","writes_enabled":True}]}
+        before={"views":[CONFIG["views"][0],pilot]}
+        view=dict(CONFIG["views"][0],title="Premium")
+        after={"views":[view,pilot]}
+        query.side_effect=[[{"entity_id":"light.a"}],before,after]
+        with tempfile.TemporaryDirectory() as d, patch.object(admin,"BACKUP",Path(d)):
+            self.assertEqual(admin.replace_home(view,admin.digest(before))["revision"],admin.digest(after))
+            self.assertEqual(json.loads(next(Path(d).iterdir()).read_text()),before)
+        wire.assert_called_once_with("lovelace/config/save",url_path=admin.PATH,config=after)
