@@ -10,7 +10,7 @@ import house
 PATH = "casa-premium-test"
 BACKUP = Path("/data/casa-premium-admin")
 CARD_TYPES = {"tile","heading","grid","button","thermostat","weather-forecast","history-graph","custom:casa-3d-card-gha-45036025943-1","media-control","picture-entity"}
-KEYS = {"title","path","icon","type","max_columns","sections","cards","views","entity","entities","name","heading","features","show_forecast","hours_to_show","tap_action","action","navigation_path","vertical","show_entity_picture","features_position","show_state","camera_view"}
+KEYS = {"color","grid_options","columns","rows","heading_style","theme","title","path","icon","type","max_columns","sections","cards","views","entity","entities","name","heading","features","show_forecast","hours_to_show","tap_action","action","navigation_path","vertical","show_entity_picture","features_position","show_state","camera_view"}
 FEATURES = {"cover-open-close","cover-position"}
 
 def digest(config):
@@ -29,6 +29,16 @@ def validate(config):
                 raise ValueError("Unsupported key")
             if "type" in node and node["type"] not in CARD_TYPES | FEATURES | {"sections","panel"}:
                 raise ValueError("Unsupported type")
+            if "color" in node and node["color"] not in {"amber","blue","teal","green","red","primary","accent"}:
+                raise ValueError("Unsupported color")
+            if "theme" in node and node["theme"] not in {"Backend-selected","Casa Premium"}:
+                raise ValueError("Unsupported theme")
+            if "heading_style" in node and node["heading_style"] not in {"title","subtitle"}:
+                raise ValueError("Unsupported heading style")
+            if "grid_options" in node:
+                g=node["grid_options"]
+                if not isinstance(g,dict) or set(g)-{"columns","rows"} or not all(type(v) is int and 1<=v<=12 for v in g.values()):
+                    raise ValueError("Unsupported grid options")
             if "entity" in node and not re.fullmatch(house.ENTITY,node["entity"]):
                 raise ValueError("Invalid entity")
             if "entities" in node and (not isinstance(node["entities"],list) or not all(isinstance(e,str) and re.fullmatch(house.ENTITY,e) for e in node["entities"])):
