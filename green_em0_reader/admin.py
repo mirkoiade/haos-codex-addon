@@ -6,6 +6,7 @@ import re
 import tempfile
 from pathlib import Path
 import house
+import premium
 
 PATH = "casa-premium-test"
 BACKUP = Path("/data/casa-premium-admin")
@@ -61,6 +62,7 @@ def validate(config):
     return config
 
 TOOLS = [
+    {"name":"home_admin_premium_home","description":"Apply fixed premium Home layout to TEST only, preserving original 3D view.","inputSchema":{"type":"object","properties":{"expected_revision":{"type":"string","pattern":"^[a-f0-9]{64}$"}},"required":["expected_revision"],"additionalProperties":False},"annotations":{"readOnlyHint":False,"destructiveHint":True,"openWorldHint":False}},
     {"name":"home_admin_style_dashboard","description":"Apply native accent colors to existing TEST tiles without replacing views or touching Casa 3D.","inputSchema":{"type":"object","properties":{"expected_revision":{"type":"string","pattern":"^[a-f0-9]{64}$"}},"required":["expected_revision"],"additionalProperties":False},"annotations":{"readOnlyHint":False,"destructiveHint":True,"openWorldHint":False}},
     {"name":"home_admin_replace_home_view","description":"Replace only the Home view of the TEST dashboard, preserving every other view including 3D. Backup and revision check required.","inputSchema":{"type":"object","properties":{"view":{"type":"object"},"expected_revision":{"type":"string","pattern":"^[a-f0-9]{64}$"}},"required":["view","expected_revision"],"additionalProperties":False},"annotations":{"readOnlyHint":False,"destructiveHint":True,"openWorldHint":False}},
     {"name":"home_admin_restore_pilot_3d","description":"Copy the existing locally configured CASA 3D PILOTA view into the isolated test dashboard, preserving its existing controls. Backup and revision check required.","inputSchema":{"type":"object","properties":{"expected_revision":{"type":"string","pattern":"^[a-f0-9]{64}$"}},"required":["expected_revision"],"additionalProperties":False},"annotations":{"readOnlyHint":False,"destructiveHint":True,"openWorldHint":False}},
@@ -75,7 +77,7 @@ def valid(name,args):
         return set(args)=={"view","expected_revision"} and isinstance(args["view"],dict) and isinstance(args["expected_revision"],str) and re.fullmatch(r"[a-f0-9]{64}$",args["expected_revision"]) is not None
     if name=="home_admin_revision":
         return args=={}
-    if name in {"home_admin_restore_pilot_3d","home_admin_style_dashboard"}:
+    if name in {"home_admin_restore_pilot_3d","home_admin_style_dashboard","home_admin_premium_home"}:
         return set(args)=={"expected_revision"} and isinstance(args["expected_revision"],str) and re.fullmatch(r"[a-f0-9]{64}",args["expected_revision"]) is not None
     return name=="home_admin_save_dashboard" and set(args)=={"config","expected_revision"} and isinstance(args["config"],dict) and isinstance(args["expected_revision"],str) and re.fullmatch(r"[a-f0-9]{64}",args["expected_revision"]) is not None
 
@@ -84,6 +86,8 @@ def run(name,args):
         raise PermissionError
     if name=="home_admin_revision":
         return {"revision":digest(house.query("lovelace/config",url_path=PATH))}
+    if name=="home_admin_premium_home":
+        return premium_home(**args)
     if name=="home_admin_style_dashboard":
         return style_dashboard(**args)
     if name=="home_admin_restore_pilot_3d":
@@ -210,3 +214,13 @@ def style_dashboard(expected_revision):
     if digest(before)!=expected_revision:
         raise ValueError("Stale revision")
     return persist(before,styled_config(before))
+
+
+def premium_home(expected_revision):
+    if os.environ.get("HOUSE_ADMIN")!="1":
+        raise PermissionError
+    before=house.query("lovelace/config",url_path=PATH)
+    if digest(before)!=expected_revision:
+        raise ValueError("Stale revision")
+    config=premium.compose(before)
+    return persist(before,config)
