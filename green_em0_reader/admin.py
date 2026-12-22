@@ -1,4 +1,4 @@
-"""Locally enabled, fixed-path dashboard write prototype. Not exposed to MCP yet."""
+"""Locally enabled, fixed-path dashboard write prototype. Fixed source recovery and revision-checked writes."""
 import hashlib
 import json
 import os
@@ -51,6 +51,7 @@ def validate(config):
     return config
 
 TOOLS = [
+    {"name":"home_admin_restore_pilot_3d","description":"Copy the existing locally configured CASA 3D PILOTA view into the isolated test dashboard, preserving its existing controls. Backup and revision check required.","inputSchema":{"type":"object","properties":{"expected_revision":{"type":"string","pattern":"^[a-f0-9]{64}$"}},"required":["expected_revision"],"additionalProperties":False},"annotations":{"readOnlyHint":False,"destructiveHint":True,"openWorldHint":False}},
     {"name":"home_admin_revision","description":"Read revision of the isolated test dashboard.","inputSchema":{"type":"object","properties":{},"additionalProperties":False},"annotations":{"readOnlyHint":True}},
     {"name":"home_admin_save_dashboard","description":"Replace only casa-premium-test after local opt-in, backup and revision check.","inputSchema":{"type":"object","properties":{"config":{"type":"object"},"expected_revision":{"type":"string","pattern":"^[a-f0-9]{64}$"}},"required":["config","expected_revision"],"additionalProperties":False},"annotations":{"readOnlyHint":False,"destructiveHint":True,"openWorldHint":False}}
 ]
@@ -60,6 +61,8 @@ def valid(name,args):
         return False
     if name=="home_admin_revision":
         return args=={}
+    if name=="home_admin_restore_pilot_3d":
+        return set(args)=={"expected_revision"} and isinstance(args["expected_revision"],str) and re.fullmatch(r"[a-f0-9]{64}",args["expected_revision"]) is not None
     return name=="home_admin_save_dashboard" and set(args)=={"config","expected_revision"} and isinstance(args["config"],dict) and isinstance(args["expected_revision"],str) and re.fullmatch(r"[a-f0-9]{64}",args["expected_revision"]) is not None
 
 def run(name,args):
@@ -67,6 +70,8 @@ def run(name,args):
         raise PermissionError
     if name=="home_admin_revision":
         return {"revision":digest(house.query("lovelace/config",url_path=PATH))}
+    if name=="home_admin_restore_pilot_3d":
+        return restore_pilot(**args)
     return apply(**args)
 
 def apply(config,expected_revision):
@@ -87,6 +92,9 @@ def apply(config,expected_revision):
     before=house.query("lovelace/config",url_path=PATH)
     if digest(before)!=expected_revision:
         raise ValueError("Stale revision")
+    return persist(before,config)
+
+def persist(before,config):
     # Require a durable backup before attempting any write.
     fd, backup_path = tempfile.mkstemp(prefix="dashboard-", suffix=".json", dir=BACKUP)
     with os.fdopen(fd,"w") as f:
@@ -109,3 +117,24 @@ def apply(config,expected_revision):
             raise RuntimeError("Rollback verification failed")
         raise
     return {"revision":digest(after),"backup_created":True}
+
+
+def restore_pilot(expected_revision):
+    if os.environ.get("HOUSE_ADMIN")!="1":
+        raise PermissionError
+    before=house.query("lovelace/config",url_path=PATH)
+    if digest(before)!=expected_revision:
+        raise ValueError("Stale revision")
+    pilot=house.query("lovelace/config",url_path="casa-3d-pilota")
+    candidates=[v for v in pilot.get("views",[]) if isinstance(v,dict) and len(v.get("cards",[]))==1 and v["cards"][0].get("type")=="custom:casa-3d-card-gha-45036025943-1"]
+    if len(candidates)!=1:
+        raise ValueError("Unexpected pilot layout")
+    view=dict(candidates[0],title="Casa 3D",path="casa-3d",icon="mdi:home-floor-0")
+    if len(json.dumps(view).encode())>48000:
+        raise ValueError("Pilot too large")
+    config=json.loads(json.dumps(before))
+    matches=[i for i,v in enumerate(config["views"]) if v.get("path")=="casa-3d"]
+    if len(matches)!=1:
+        raise ValueError("Unexpected destination layout")
+    config["views"][matches[0]]=view
+    return persist(before,config)
