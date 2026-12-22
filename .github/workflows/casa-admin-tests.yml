@@ -1,7 +1,7 @@
 name: Casa admin tests
 on:
   push:
-    branches: [codex/casa-mirko-audit-0-4]
+    branches: [codex/casa-mirko-audit-0-4, codex/casa-premium-3d-recovery]
 permissions:
   contents: read
 jobs:
