@@ -9,8 +9,8 @@ import house
 
 PATH = "casa-premium-test"
 BACKUP = Path("/data/casa-premium-admin")
-CARD_TYPES = {"tile","heading","grid","button","thermostat","weather-forecast","history-graph","custom:casa-3d-card-gha-45036025943-1"}
-KEYS = {"title","path","icon","type","max_columns","sections","cards","views","entity","entities","name","heading","features","show_forecast","hours_to_show","tap_action","action","navigation_path"}
+CARD_TYPES = {"tile","heading","grid","button","thermostat","weather-forecast","history-graph","custom:casa-3d-card-gha-45036025943-1","media-control","picture-entity"}
+KEYS = {"title","path","icon","type","max_columns","sections","cards","views","entity","entities","name","heading","features","show_forecast","hours_to_show","tap_action","action","navigation_path","vertical","show_entity_picture","features_position","show_state","camera_view"}
 FEATURES = {"cover-open-close","cover-position"}
 
 def digest(config):
@@ -35,7 +35,7 @@ def validate(config):
                 raise ValueError("Invalid entities")
             if "tap_action" in node:
                 a=node["tap_action"]
-                if not isinstance(a,dict) or set(a)!={"action","navigation_path"} or a["action"]!="navigate" or not re.fullmatch(r"/casa-premium-test/[a-z0-9_-]+",a["navigation_path"]):
+                if not isinstance(a,dict) or not (a=={"action":"toggle"} or (set(a)=={"action","navigation_path"} and a["action"]=="navigate" and re.fullmatch(r"/casa-premium-test/[a-z0-9_-]+",a["navigation_path"])):
                     raise ValueError("Unsupported action")
             for v in node.values():
                 walk(v,depth+1)
@@ -49,6 +49,25 @@ def validate(config):
             raise ValueError("Unsupported value")
     walk(config)
     return config
+
+TOOLS = [
+    {"name":"home_admin_revision","description":"Read revision of the isolated test dashboard.","inputSchema":{"type":"object","properties":{},"additionalProperties":False},"annotations":{"readOnlyHint":True}},
+    {"name":"home_admin_save_dashboard","description":"Replace only casa-premium-test after local opt-in, backup and revision check.","inputSchema":{"type":"object","properties":{"config":{"type":"object"},"expected_revision":{"type":"string","pattern":"^[a-f0-9]{64}$"}},"required":["config","expected_revision"],"additionalProperties":False},"annotations":{"readOnlyHint":False,"destructiveHint":True,"openWorldHint":False}}
+]
+
+def valid(name,args):
+    if not isinstance(args,dict):
+        return False
+    if name=="home_admin_revision":
+        return args=={}
+    return name=="home_admin_save_dashboard" and set(args)=={"config","expected_revision"} and isinstance(args["config"],dict) and isinstance(args["expected_revision"],str) and re.fullmatch(r"[a-f0-9]{64}",args["expected_revision"]) is not None
+
+def run(name,args):
+    if os.environ.get("HOUSE_ADMIN")!="1" or not valid(name,args):
+        raise PermissionError
+    if name=="home_admin_revision":
+        return {"revision":digest(house.query("lovelace/config",url_path=PATH))}
+    return apply(**args)
 
 def apply(config,expected_revision):
     if os.environ.get("HOUSE_ADMIN")!="1":
