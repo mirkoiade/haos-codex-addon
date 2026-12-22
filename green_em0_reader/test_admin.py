@@ -91,6 +91,19 @@ class AdminTests(unittest.TestCase):
             admin.style_dashboard("0"*64)
         wire.assert_not_called()
 
+    @patch.dict("os.environ",{"HOUSE_ADMIN":"1"})
+    @patch("house.query")
+    @patch("house._wire")
+    def test_apply_readback_mismatch_rolls_back(self,wire,query):
+        before={"views":[]}
+        wrong={"views":[{"wrong":True}]}
+        query.side_effect=[[{"entity_id":"light.a"}],before,wrong,before]
+        with tempfile.TemporaryDirectory() as d, patch.object(admin,"BACKUP",Path(d)):
+            with self.assertRaises(ValueError):
+                admin.apply(CONFIG,admin.digest(before))
+        self.assertEqual(wire.call_count,2)
+        self.assertEqual(wire.call_args_list[-1].kwargs["config"],before)
+
 
 class PremiumTests(unittest.TestCase):
     def test_composition_preserves_original(self):
@@ -106,3 +119,11 @@ class PremiumTests(unittest.TestCase):
         import premium
         with self.assertRaises(ValueError):
             premium.compose({"views":[{"path":"home"}]})
+    def test_missing_entities_are_removed_without_mapping(self):
+        import premium
+        pilot={"path":"casa-3d","cards":[{"type":"custom:casa-3d-card-gha-45036025943-1","opaque":{"x":1}}]}
+        before={"views":[{"path":"home"},pilot]}
+        after=premium.compose(before,{"light.present":"on","light.missing":"unavailable"})
+        entities=[card.get("entity") for section in after["views"][0]["sections"] for card in section.get("cards",[]) if isinstance(card,dict) and card.get("entity")]
+        self.assertNotIn("person.mirko",entities)
+        self.assertIn(pilot["cards"][0],after["views"][1]["cards"])

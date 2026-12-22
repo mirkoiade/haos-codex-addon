@@ -2,6 +2,9 @@ import unittest
 from unittest.mock import patch
 import advanced
 import server
+import tempfile
+from pathlib import Path
+import hashlib
 
 class AdvancedTests(unittest.TestCase):
     def test_disabled_default(self):
@@ -29,3 +32,49 @@ class AdvancedTests(unittest.TestCase):
         self.assertFalse(advanced.command_valid({"entity_id":"switch.unknown","service":"turn_on"}))
         self.assertFalse(advanced.command_valid({"entity_id":"climate.windfree_210","service":"set_temperature","temperature":99}))
         self.assertFalse(advanced.command_valid({"entity_id":"switch.shelly1_34945479f0b3","service":"turn_on","temperature":20}))
+
+    def test_rule_validation_and_dispatch(self):
+        self.assertTrue(advanced.rule_valid({"kind":"automation","action":"list"}))
+        self.assertFalse(advanced.rule_valid({"kind":"lock","action":"list"}))
+        self.assertTrue(advanced.rule_valid({"kind":"script","action":"get","entity_id":"script.test"}))
+        self.assertFalse(advanced.rule_valid({"kind":"script","action":"get","entity_id":"automation.test"}))
+        self.assertFalse(advanced.rule_valid({"kind":"automation","action":"create","config":{"password":"secret"},"expected_revision":"0"*64}))
+
+    @patch.dict("os.environ",{"HOUSE_ADVANCED":"1","HOUSE_ADMIN":"1","HA_CONFIG_ROOT":"/tmp/casa-config"},clear=True)
+    @patch("advanced.check_config",return_value={"valid":True})
+    def test_yaml_atomic_save_and_symlink_rejection(self,check):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            (root/"themes").mkdir()
+            content="- alias: Casa\n  state: on\n"
+            (root/"themes/casa_premium.yaml").write_text(content)
+            revision=hashlib.sha256(content.encode()).hexdigest()
+            with patch.dict("os.environ",{"HA_CONFIG_ROOT":d,"HOUSE_ADVANCED":"1","HOUSE_ADMIN":"1"}):
+                result=advanced.save_yaml({"path":"themes/casa_premium.yaml","content":"- alias: Casa\n  state: off\n","expected_revision":revision})
+                self.assertTrue(result["accepted"])
+                self.assertEqual((root/"themes/casa_premium.yaml").read_text(),"- alias: Casa\n  state: off\n")
+            self.assertTrue(check.called)
+            outside=Path(d).parent/"casa-outside"
+            outside.write_text("test")
+            try:
+                (root/"automations.yaml").symlink_to(outside)
+                with patch.dict("os.environ",{"HA_CONFIG_ROOT":d,"HOUSE_ADVANCED":"1","HOUSE_ADMIN":"1"}):
+                    with self.assertRaises(ValueError):
+                        advanced.save_yaml({"path":"automations.yaml","content":"[]\n","expected_revision":"0"*64})
+            finally:
+                outside.unlink(missing_ok=True)
+
+    @patch.dict("os.environ",{"HOUSE_ADVANCED":"1","HOUSE_ADMIN":"1"},clear=True)
+    @patch("house.query")
+    @patch("house._wire")
+    def test_registry_bounded_edit(self,wire,query):
+        entity=[{"entity_id":"light.a","name":"Old","area_id":None,"disabled_by":None}]
+        areas=[{"area_id":"living_room"}]
+        query.side_effect=[entity,areas,entity]
+        args={"entity_id":"light.a","name":"Living light","area_id":"living_room","expected_revision":"0"*64}
+        args["expected_revision"]=advanced.registry_revision("entity")
+        with patch("advanced.registry_revision",side_effect=[args["expected_revision"],args["expected_revision"],args["expected_revision"]]):
+            with patch("house.query",side_effect=[entity,areas,[dict(entity[0],name="Living light",area_id="living_room")]]):
+                result=advanced.edit_entity_registry(args)
+        self.assertEqual(result["updated"],["name","area_id"])
+        wire.assert_called_with("config/entity_registry/update",entity_id="light.a",name="Living light",area_id="living_room")

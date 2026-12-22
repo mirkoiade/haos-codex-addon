@@ -12,7 +12,9 @@ REG = {"entities": "config/entity_registry/list", "devices": "config/device_regi
        "dashboards": "lovelace/dashboards/list", "errors": "system_log/list"}
 RULES = {"automation": "automation/config", "script": "script/config"}
 ALLOWED = {*REG.values(), *RULES.values(), "get_states", "get_config", "backup/info",
-           "history/history_during_period", "recorder/statistics_during_period", "lovelace/config"}
+           "history/history_during_period", "recorder/statistics_during_period", "lovelace/config",
+           "config/automation/list","config/automation/config","config/script/list","config/script/config","config/scene/list","config/scene/config",
+           "supervisor/info","core/info","host/info","supervisor/addons"}
 SECRET = re.compile(r"password|secret|token|credential|api_?key|private_key|webhook|bearer|://|sk-|[A-Za-z0-9]{45}", re.I)
 ENTITY = r"^[a-z0-9_]+\.[a-z0-9_]+$"
 STAT = r"^[a-z0-9_]+[.:][a-z0-9_]+$"

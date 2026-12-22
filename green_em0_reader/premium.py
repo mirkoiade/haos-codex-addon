@@ -14,7 +14,7 @@ def card(entity, name, icon, color="#FFB547"):
         }
     }
 
-def compose(before):
+def compose(before, states=None):
     config=json.loads(json.dumps(before))
     homes=[i for i,v in enumerate(config["views"]) if v.get("path")=="home"]
     pilots=[v for v in config["views"] if v.get("path")=="casa-3d"]
@@ -52,4 +52,31 @@ def compose(before):
                      light("switch.luce_mobile_ingresso","Ingresso")]),
             section([nav("Luci","mdi:lightbulb-group","luci"),nav("Clima","mdi:air-conditioner","clima"),nav("Energia","mdi:flash","energia"),nav("Sicurezza","mdi:shield-home","sicurezza")])
         ]}
+    if states is not None:
+        def available(entity):
+            return isinstance(entity,str) and entity in states and states[entity] not in ("unknown","unavailable",None)
+        def clean(node):
+            if isinstance(node,list):
+                cleaned=[]
+                for child in node:
+                    if isinstance(child,dict) and isinstance(child.get("entity"),str):
+                        if not available(child["entity"]):
+                            continue
+                    if isinstance(child,dict) and isinstance(child.get("entities"),list):
+                        child=dict(child)
+                        child["entities"]=[entity for entity in child["entities"] if available(entity)]
+                        if not child["entities"]:
+                            continue
+                    cleaned.append(clean(child))
+                return cleaned
+            if isinstance(node,dict):
+                return {key:clean(value) for key,value in node.items()}
+            return node
+        config=clean(config)
+    for view in config["views"]:
+        if view.get("path")=="home" and view.get("type")=="sections":
+            view["grid_options"]={"columns":12,"rows":12}
+            for section_node in view.get("sections",[]):
+                if isinstance(section_node,dict):
+                    section_node["grid_options"]={"columns":12,"rows":6}
     return config

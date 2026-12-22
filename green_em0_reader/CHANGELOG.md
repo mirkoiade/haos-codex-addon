@@ -1,3 +1,14 @@
+## 0.6.0
+
+- CASA Premium Advanced Admin: dashboard TEST, audit annidato di Casa 3D, sostituzione entità, registro aree, entità e dispositivi.
+- Gestione limitata di automazioni, script e scene con revisioni e letture di riscontro.
+- Revisione, scrittura atomica e rollback per quattro file YAML allowlist, con controllo symlink e configurazione.
+- Diagnostica filtrata Supervisor/Core/Host e operazioni di reload esplicite.
+- Restart Core separato con conferma testuale; nessuna shell arbitraria o proxy API.
+- Preflight entità e fallback responsive per premium home, preservando esattamente le configurazioni Casa 3D esistenti.
+- Profili HOUSE_ADMIN e HOUSE_ADVANCED disabilitati per default.
+- Test mockati, smoke check ARM64 e CI sui PR verso `codex/advanced-admin-060`.
+
 ## 0.3.1
 
 Corretto il formato dei log richiesto da tunnel-client. Opzioni esistenti invariate.
