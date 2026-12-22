@@ -73,3 +73,20 @@ class AdminTests(unittest.TestCase):
         for extra in [{"color":"arbitrary"},{"grid_options":{"columns":99}},{"theme":"unknown"},{"card_mod":{"style":"anything"}}]:
             with self.assertRaises(ValueError):
                 admin.validate({"views":[{"cards":[dict(card,**extra)]}]})
+
+    def test_style_preserves_pilot(self):
+        pilot={"path":"casa-3d","cards":[{"type":"tile","entity":"light.a","mapping":{"keep":True}}]}
+        before={"views":[CONFIG["views"][0],pilot]}
+        after=admin.styled_config(before)
+        self.assertEqual(after["views"][1],pilot)
+        self.assertEqual(after["views"][0]["sections"][0]["cards"][0]["color"],"amber")
+        self.assertNotIn("color",before["views"][0]["sections"][0]["cards"][0])
+        self.assertEqual(admin.styled_config(after),after)
+
+    @patch.dict("os.environ",{"HOUSE_ADMIN":"1"})
+    @patch("house.query",return_value=CONFIG)
+    @patch("house._wire")
+    def test_style_stale(self,wire,query):
+        with self.assertRaises(ValueError):
+            admin.style_dashboard("0"*64)
+        wire.assert_not_called()
