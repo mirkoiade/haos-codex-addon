@@ -1,4 +1,4 @@
-# Green Home Reader 0.3.1 · consultazione domestica
+# Green Home Reader 0.4.0 · consultazione domestica
 
 Prototipo sperimentale HAOS aarch64, avvio manuale. Slug e cartella
 green_em0_reader conservati per compatibilità. Nessuna installazione automatica.
@@ -8,7 +8,7 @@ Il profilo si sceglie sul Green, mai con una richiesta MCP.
 ## Profili
 
 - house_readonly=false (predefinito) espone solo read_em0_power con argomenti {}.
-- house_readonly=true aggiunge sette strumenti. Richiede riavvio dell'app
+- house_readonly=true aggiunge dieci strumenti. Richiede riavvio dell'app
   e aggiornamento dell'elenco strumenti nel client. Per tornare al primo
   profilo impostare false e riavviare l'app. Il server ricontrolla il profilo
   anche per le chiamate dirette a strumenti assenti dall'elenco.
@@ -72,3 +72,12 @@ su HAOS. Per disattivare arrestare l'app, scollegare il plugin e revocare
 la chiave dedicata. Non occorre riavviare Core.
 
 [Client ufficiale](https://github.com/openai/tunnel-client/tree/v0.0.23)
+
+## Novità 0.4.0
+
+- home_audit_summary: conteggi aggregati di stati, registro e dispositivi.
+- home_presence_audit: sorgenti dei tracker, senza coordinate, paginato.
+- home_dashboard_layout: struttura e titoli filtrati, senza payload o template.
+- Risposta rate limit specifica per strumenti domestici, con attesa indicativa.
+
+La versione rimane esclusivamente in sola lettura. Il ramo sperimentale richiede test e collaudo prima della distribuzione.

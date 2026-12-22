@@ -2,6 +2,7 @@
 """Read-only stdio MCP server for Green."""
 import json
 import house
+import admin
 import math
 import sys
 import time
@@ -95,6 +96,7 @@ class Server:
     def __init__(self):
         self.calls = deque()
         self.expanded = os.environ.get("HOUSE_READONLY") == "1"
+        self.admin = os.environ.get("HOUSE_ADMIN") == "1"
 
     def handle(self, msg):
         if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or not isinstance(msg.get("method"), str):
@@ -111,26 +113,27 @@ class Server:
             version = p.get("protocolVersion")
             out = {"protocolVersion": version if version in VERSIONS else VERSIONS[0],
                    "capabilities": {"tools": {}},
-                   "serverInfo": {"name": "green-em0", "version": "0.3.0"}}
+                   "serverInfo": {"name": "green-em0", "version": "0.4.0"}}
         elif method == "ping":
             out = {}
         elif method == "tools/list":
-            out = {"tools": [TOOL] + (house.TOOLS if self.expanded else [])}
+            out = {"tools": [TOOL] + (house.TOOLS if self.expanded else []) + (admin.TOOLS if self.admin else [])}
         elif method == "tools/call":
             name, args = p.get("name"), p.get("arguments", {})
             em0 = name == TOOL["name"] and args == {}
-            if (not (em0 or self.expanded and house.valid(name, args))
+            admin_call = self.admin and admin.valid(name, args)
+            if (not (em0 or admin_call or self.expanded and house.valid(name, args))
                     or set(p) - {"name", "arguments", "_meta"}):
                 return error(i, -32602, "Invalid tool or arguments")
             now = time.monotonic()
             while self.calls and self.calls[0] <= now - 60:
                 self.calls.popleft()
             if len(self.calls) >= 12:
-                data = result("rate_limited")
+                data = result("rate_limited") if em0 else {"quality": "rate_limited", "retry_after_seconds": max(1, math.ceil(60 - (now - self.calls[0])))}
             else:
                 self.calls.append(now)
                 try:
-                    data = read() if em0 else house.run(name, args)
+                    data = read() if em0 else admin.run(name,args) if admin_call else house.run(name, args)
                 except PermissionError:
                     data = {"quality": "access_denied"}
                 except TimeoutError:

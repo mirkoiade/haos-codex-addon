@@ -23,6 +23,12 @@ def main():
         raise ValueError
     os.umask(0o077)
     base = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/tmp", "PYTHONDONTWRITEBYTECODE": "1"}
+    admin_enabled = conf.get("house_admin") is True
+    if admin_enabled:
+        backup = Path("/data/casa-premium-admin")
+        backup.mkdir(mode=0o700, exist_ok=True)
+        os.chown(backup, READER, READER)
+        os.chmod(backup, 0o700)
     with socket.socket(socket.AF_UNIX) as sock:
         Path(SOCKET).unlink(missing_ok=True)
         sock.bind(SOCKET)
@@ -32,7 +38,7 @@ def main():
         subprocess.Popen(["/usr/local/bin/python3", "-I", "-B", "/app/broker.py", str(sock.fileno())],
                          pass_fds=(sock.fileno(),), user=READER, group=READER, extra_groups=[],
                          env={**base, "SUPERVISOR_TOKEN": token, "EM0_ENTITY": entity,
-                              "HOUSE_READONLY": "1" if conf.get("house_readonly") is True else "0"})
+                              "HOUSE_ADMIN": "1" if admin_enabled else "0", "HOUSE_READONLY": "1" if conf.get("house_readonly") is True else "0"})
     os.setgroups([])
     os.setgid(CLIENT)
     os.setuid(CLIENT)

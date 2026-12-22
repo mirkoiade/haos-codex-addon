@@ -107,6 +107,35 @@ class House(unittest.TestCase):
     def test_expanded_stdio(self):
         msg=dict(jsonrpc="2.0",id=3,method="tools/list")
         tools=self.s.handle(msg)["result"]["tools"]
-        self.assertEqual(len(tools),8)
+        self.assertEqual(len(tools),11)
         self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in tools))
         self.assertTrue(all(not t["inputSchema"]["additionalProperties"] for t in tools))
+
+    @patch("house.query")
+    def test_audit_summary(self,q):
+        q.side_effect = [[dict(entity_id="light.a",state="unavailable"),dict(entity_id="person.a",state="home")],
+                         [dict(entity_id="light.a",platform="shelly",disabled_by="user")],
+                         [dict(id="device")]]
+        r=house.run("home_audit_summary",{})
+        self.assertEqual(r["states"],2)
+        self.assertEqual(r["unavailable_by_domain"],{"light":1})
+        self.assertEqual(r["disabled_entities"],1)
+        self.assertEqual(r["devices_without_area"],1)
+        self.assertNotIn("person.a",str(r))
+
+    @patch("house.query")
+    def test_presence_audit(self,q):
+        q.return_value=[dict(entity_id="person.a",state="private_zone",attributes=dict(source="device_tracker.a",device_trackers=["device_tracker.a"],latitude=41,longitude=12))]
+        r=house.run("home_presence_audit",{})["items"][0]
+        self.assertEqual(r["state"],"away")
+        self.assertEqual(r["source"],"device_tracker.a")
+        self.assertNotIn("latitude",r)
+        self.assertNotIn("private_zone",str(r))
+
+    @patch("house.query")
+    def test_dashboard_layout(self,q):
+        q.return_value=dict(views=[dict(title="Home",path="home",cards=[dict(type="entities",entities=["light.a"],content="private",tap_action=dict(service="private"))])])
+        r=str(house.run("home_dashboard_layout",{"path":"home-premium"}))
+        self.assertIn("Home",r)
+        self.assertIn("light.a",r)
+        self.assertNotIn("private",r)

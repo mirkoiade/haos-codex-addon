@@ -1,0 +1,24 @@
+name: Casa admin tests
+on:
+  push:
+    branches: [codex/casa-mirko-audit-0-4]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: green_em0_reader
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install websockets==16.0
+      - run: python -m compileall -q .
+      - run: python -m unittest -v
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - run: docker buildx build --platform linux/arm64 --load -t casa-admin-test .
+      - run: docker run --rm --platform linux/arm64 --entrypoint python casa-admin-test -c "import sys; sys.path.insert(0,'/app'); import server,admin; assert not server.Server().admin"
