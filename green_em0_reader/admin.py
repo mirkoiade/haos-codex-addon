@@ -168,10 +168,55 @@ def restore_pilot(expected_revision):
     return persist(before,config)
 
 
+
+def validate_prism_home(view):
+    """Narrow schema for TEST Home only; no arbitrary JS, CSS or service calls."""
+    if set(view) != {"title","path","type","theme","layout","cards"} or view["path"] != "home" or view["type"] != "custom:grid-layout" or view["theme"] != "Casa Premium" or view["title"] != "Casa":
+        raise ValueError("Invalid Prism view")
+    layout = {"grid-template-columns":"240px minmax(0, 1fr)","grid-template-areas":'"sidebar main"', "mediaquery":{"(max-width: 800px)":{"grid-template-columns":"minmax(0, 1fr)","grid-template-areas":'"sidebar" "main"'}}}
+    if view["layout"] != layout or not isinstance(view["cards"],list) or len(view["cards"]) != 2:
+        raise ValueError("Invalid Prism layout")
+    allowed = {
+        "picture-entity":{"type","entity","camera_view","show_name","show_state"},
+        "custom:mushroom-template-card":{"type","primary","secondary","icon","entity","tap_action"},
+        "custom:mushroom-entity-card":{"type","entity","name","icon","tap_action"},
+        "custom:prism-button":{"type","entity","name"},
+        "custom:prism-heat":{"type","entity","name"},
+        "custom:prism-shutter":{"type","entity","name"},
+        "button":{"type","name","icon","tap_action"},
+        "tile":{"type","entity","name","tap_action"},
+    }
+    for stack,area in zip(view["cards"],("sidebar","main")):
+        if not isinstance(stack,dict) or set(stack)!={"type","view_layout","cards"} or stack["type"]!="vertical-stack" or stack["view_layout"]!={"grid_area":area} or not isinstance(stack["cards"],list) or not 1<=len(stack["cards"])<=32:
+            raise ValueError("Invalid Prism stack")
+        for card in stack["cards"]:
+            if not isinstance(card,dict) or card.get("type") not in allowed or set(card)-allowed[card["type"]]:
+                raise ValueError("Invalid Prism card")
+            for key,value in card.items():
+                if key=="tap_action":
+                    if not isinstance(value,dict) or not (value in ({"action":"toggle"},{"action":"more-info"},{"action":"none"}) or (set(value)=={"action","navigation_path"} and value["action"]=="navigate" and isinstance(value["navigation_path"],str) and re.fullmatch(r"/casa-premium-test/[a-z0-9_-]+",value["navigation_path"]))):
+                        raise ValueError("Invalid Prism action")
+                elif key in {"show_name","show_state"}:
+                    if type(value) is not bool:
+                        raise ValueError("Invalid flag")
+                elif not isinstance(value,str) or len(value)>160 or house.SECRET.search(value) or any(x in value for x in ("{{","{%","<",">")):
+                    raise ValueError("Invalid Prism text")
+            if "entity" in card and not re.fullmatch(house.ENTITY,card["entity"]):
+                raise ValueError("Invalid Prism entity")
+            domains={"picture-entity":{"camera"},"custom:prism-button":{"light","switch"},"custom:prism-heat":{"climate"},"custom:prism-shutter":{"cover"}}
+            if card["type"] in domains and card.get("entity","").split(".")[0] not in domains[card["type"]]:
+                raise ValueError("Invalid Prism domain")
+            if card.get("camera_view","live")!="live":
+                raise ValueError("Invalid camera mode")
+    return view
+
 def replace_home(view,expected_revision):
     if os.environ.get("HOUSE_ADMIN")!="1":
         raise PermissionError
-    validate({"views":[view]})
+    if view.get("type")=="custom:grid-layout":
+        validate_prism_home(view)
+    else:
+        validate({"views":[view]})
     if view.get("path")!="home":
         raise ValueError("Invalid home path")
     registered={r["entity_id"] for r in house.query("get_states")}
