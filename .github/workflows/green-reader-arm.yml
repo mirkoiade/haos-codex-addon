@@ -1,5 +1,8 @@
 name: Green reader ARM64 offline checks
 on:
+  pull_request:
+    branches: [codex/green-em0-9-3]
+    paths: ['green_em0_reader/**', '.github/workflows/green-reader-arm.yml']
   push:
     branches: [codex/green-em0-9-3]
     paths: ['green_em0_reader/**', '.github/workflows/green-reader-arm.yml']
@@ -22,7 +25,7 @@ jobs:
       - name: Run unit tests without network or credentials
         working-directory: green_em0_reader
         run: |
-          docker run --rm --network none --read-only -v "$PWD:/tests:ro" -w /tests --entrypoint python3 green:ci -B -m unittest -v
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m -v "$PWD:/tests:ro" -w /tests --entrypoint python3 green:ci -B -m unittest -v
           docker run --rm --network none --read-only --entrypoint /usr/bin/tunnel-client green:ci run --help >/dev/null
           printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' |
             docker run --rm -i --network none --read-only --entrypoint /app/server.py green:ci |
