@@ -109,7 +109,7 @@ class House(unittest.TestCase):
     def test_expanded_stdio(self):
         msg=dict(jsonrpc="2.0",id=3,method="tools/list")
         tools=self.s.handle(msg)["result"]["tools"]
-        self.assertEqual(len(tools),11)
+        self.assertEqual(len(tools),12)
         self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in tools))
         self.assertTrue(all(not t["inputSchema"]["additionalProperties"] for t in tools))
 

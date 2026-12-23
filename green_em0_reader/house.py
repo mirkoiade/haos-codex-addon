@@ -6,6 +6,7 @@ from collections import Counter
 from datetime import datetime, timezone
 import os
 from websockets.sync.client import connect
+import pmu
 
 REG = {"entities": "config/entity_registry/list", "devices": "config/device_registry/list",
        "areas": "config/area_registry/list", "statistics": "recorder/list_statistic_ids",
@@ -53,7 +54,9 @@ TOOLS = [
     tool("home_dashboard", "Card types and entity references by view. Omit path for default dashboard.",
          {"path": dict(TEXT, pattern=r"^[a-z0-9_-]+$"), "offset": PAGE["offset"]}),
     tool("home_system", "Core status or backup metadata. Search home_states for disk and worker sensors.",
-         {"kind": dict(type="string", enum=["core","backups"])}, ["kind"])
+         {"kind": dict(type="string", enum=["core","backups"])}, ["kind"]),
+    tool("home_pmu_agenda", "Read-only authenticated daily PMU appointment projection. Names are never returned; max 50 rows.",
+         {"day": dict(TEXT, pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")}, [])
 ]
 SCHEMAS = {t["name"]: t["inputSchema"] for t in TOOLS}
 
@@ -299,6 +302,8 @@ def run(name, args):
         return dict(fields(data,"last_attempted_automatic_backup last_completed_automatic_backup next_automatic_backup"),
                     count=len(data["backups"]), agent_errors=len(data["agent_errors"]),
                     sample=[fields(b,"date size protected type") for b in data["backups"][:10]])
+    elif name == "home_pmu_agenda":
+        return pmu.read_agenda(args.get("day"))
     else:
         rows = series(args)
     return page(rows,args)

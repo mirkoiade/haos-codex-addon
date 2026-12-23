@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 import house
 import premium
+import pmu
 
 PATH = "casa-premium-test"
 BACKUP = Path("/data/casa-premium-admin")
@@ -27,12 +28,25 @@ KEYS = {
     "alignment","chips","content","view_layout","grid_area","grid-template-columns","grid-template-rows",
     "grid-template-areas","mediaquery","grid-gap","layout_type","kiosk_mode","hide_header","hide_sidebar",
     "aspect_ratio","points_per_hour","line_width","align_state","show","fill","initial_view","color_thresholds",
-    "value","multiline_secondary"
+    "value","multiline_secondary","url"
 }
 FEATURES = {"cover-open-close","cover-position"}
 
 def digest(config):
     return hashlib.sha256(json.dumps(config,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+
+
+def valid_action(action):
+    if not isinstance(action,dict):
+        return False
+    if action in ({"action":"toggle"},{"action":"more-info"},{"action":"none"}):
+        return True
+    if set(action)=={"action","navigation_path"}:
+        return action["action"]=="navigate" and isinstance(action["navigation_path"],str) and re.fullmatch(r"/casa-premium-test/[a-z0-9_-]+",action["navigation_path"]) is not None
+    if set(action)=={"action","url"}:
+        return action["action"]=="url" and action["url"]=="https://rococo-smakager-242521.netlify.app/"
+    return False
+
 
 def validate_card_mod(card_mod):
     """Allow only static card-mod CSS; reject templates, scripts and external resources."""
@@ -98,7 +112,7 @@ def validate(config):
                 raise ValueError("Invalid entities")
             if "tap_action" in node:
                 a=node["tap_action"]
-                if not isinstance(a,dict) or not (a=={"action":"toggle"} or (set(a)=={"action","navigation_path"} and a["action"]=="navigate" and re.fullmatch(r"/casa-premium-test/[a-z0-9_-]+",a["navigation_path"]))):
+                if not valid_action(a):
                     raise ValueError("Unsupported action")
             for v in node.values():
                 walk(v,depth+1)
@@ -277,7 +291,7 @@ def validate_prism_home(view):
                 if key=="card_mod":
                     validate_card_mod(value)
                 elif key=="tap_action":
-                    if not isinstance(value,dict) or not (value in ({"action":"toggle"},{"action":"more-info"},{"action":"none"}) or (set(value)=={"action","navigation_path"} and value["action"]=="navigate" and isinstance(value["navigation_path"],str) and re.fullmatch(r"/casa-premium-test/[a-z0-9_-]+",value["navigation_path"]))):
+                    if not valid_action(value):
                         raise ValueError("Invalid Prism action")
                 elif key in {"show_name","show_state","show_forecast","show_current","vertical","multiline_secondary"}:
                     if type(value) is not bool:
@@ -298,7 +312,7 @@ def validate_prism_home(view):
                             validate_card_mod(child["card_mod"])
                         if "tap_action" in child:
                             action=child["tap_action"]
-                            if not isinstance(action,dict) or not (action in ({"action":"toggle"},{"action":"more-info"},{"action":"none"}) or (set(action)=={"action","navigation_path"} and action["action"]=="navigate" and isinstance(action["navigation_path"],str) and re.fullmatch(r"/casa-premium-test/[a-z0-9_-]+",action["navigation_path"]))):
+                            if not valid_action(action):
                                 raise ValueError("Invalid nested Prism action")
                 elif key=="layout":
                     if card["type"]=="custom:layout-card":
@@ -384,5 +398,6 @@ def premium_home(expected_revision):
     if digest(before)!=expected_revision:
         raise ValueError("Stale revision")
     states={r["entity_id"]:r["state"] for r in house.query("get_states") if isinstance(r,dict) and isinstance(r.get("entity_id"),str)}
-    config=premium.compose(before,states)
+    agenda=pmu.read_agenda()
+    config=premium.compose(before,states,agenda)
     return persist(before,config)

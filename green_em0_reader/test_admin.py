@@ -4,6 +4,7 @@ from unittest.mock import patch
 import tempfile
 from pathlib import Path
 import admin
+import pmu
 
 CONFIG = {"title":"CASA","views":[{"title":"Home","path":"home","type":"sections","sections":[{"type":"grid","cards":[{"type":"tile","entity":"light.a"}]}]}]}
 
@@ -104,10 +105,41 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(wire.call_count,2)
         self.assertEqual(wire.call_args_list[-1].kwargs["config"],before)
 
+    @patch.dict("os.environ",{},clear=True)
+    def test_pmu_agenda_requires_authenticated_token(self):
+        result=pmu.read_agenda("2026-12-23")
+        self.assertEqual(result["quality"],"not_configured")
+        self.assertEqual(result["appointments"],[])
+
+    @patch.dict("os.environ",{"PMU_ACCESS_TOKEN":"a"*64})
+    @patch("pmu.urlopen")
+    def test_pmu_agenda_returns_only_safe_fields(self,urlopen):
+        class Response:
+            status=200
+            def __enter__(self): return self
+            def __exit__(self,*args): return False
+            def read(self,_limit):
+                return json.dumps([{
+                    "id":"12345678-1234-1234-1234-123456789abc",
+                    "starts_at":"2026-12-23T10:30:00+01:00",
+                    "ends_at":"2026-12-23T11:15:00+01:00",
+                    "service":"Laminazione sopracciglia",
+                    "status":"confirmed",
+                    "client_name":"Dato sensibile",
+                }]).encode()
+        urlopen.return_value=Response()
+        result=pmu.read_agenda("2026-12-23")
+        self.assertEqual(result["quality"],"valid")
+        self.assertEqual(result["appointments"][0]["service"],"Laminazione sopracciglia")
+        self.assertNotIn("client_name",json.dumps(result))
+        request=urlopen.call_args.args[0]
+        self.assertIn("/rest/v1/appointments?",request.full_url)
+        self.assertEqual(request.headers["Authorization"],"Bearer "+"a"*64)
+
     def test_prism_validation_accepts_card_mod_and_layout_card(self):
         import premium
         pilot={"path":"casa-3d","cards":[{"type":"custom:casa-3d-card-gha-45036025943-1","opaque":{"x":1}}]}
-        view=premium.compose({"views":[{"path":"home"},pilot]},{"camera.camera_soggiorno_scorrevole":"idle"})
+        view=premium.compose({"views":[{"path":"home"},pilot]},{"camera.camera_soggiorno_scorrevole":"idle"},{"quality":"valid","appointments":[]})
         admin.validate_prism_home(view["views"][0])
 
     def test_prism_validation_rejects_templates_services_and_css_resources(self):
@@ -128,6 +160,12 @@ class AdminTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             admin.validate_prism_home(bad)
 
+    def test_prism_validation_accepts_only_fixed_crm_url(self):
+        action={"action":"url","url":"https://rococo-smakager-242521.netlify.app/"}
+        self.assertTrue(admin.valid_action(action))
+        action["url"]="https://example.invalid/"
+        self.assertFalse(admin.valid_action(action))
+
 
 class PremiumTests(unittest.TestCase):
     def test_premium_layout_is_responsive_and_preserves_amber_theme(self):
@@ -146,7 +184,23 @@ class PremiumTests(unittest.TestCase):
         self.assertIn("#FFB547",serialized)
         self.assertIn("camera.camera_soggiorno_scorrevole",serialized)
         self.assertIn("CRM PMU",serialized)
+        self.assertIn("Apri CRM PMU",serialized)
+        self.assertIn("https://rococo-smakager-242521.netlify.app/",serialized)
+        self.assertNotIn("Agenda - entita da collegare",serialized)
         self.assertIn("Casa 3D",serialized)
+
+    def test_agenda_is_horizontal_anonymized_and_has_no_demo_data(self):
+        import premium
+        pilot={"path":"casa-3d","cards":[{"type":"custom:casa-3d-card-gha-45036025943-1"}]}
+        agenda={"quality":"valid","appointments":[
+            {"id":"0"*36,"time":"09:30","service":"Laminazione sopracciglia","status":"confirmed"},
+            {"id":"1"*36,"time":"11:00","service":"Microblading","status":"scheduled"},
+        ]}
+        after=premium.compose({"views":[{"path":"home"},pilot]},{},agenda)
+        serialized=json.dumps(after)
+        self.assertIn("09:30",serialized)
+        self.assertIn("Laminazione sopracciglia",serialized)
+        self.assertNotIn("Nominativo cliente",serialized)
 
     def test_composition_preserves_original(self):
         import premium
@@ -154,7 +208,7 @@ class PremiumTests(unittest.TestCase):
         before={"views":[{"path":"home"},pilot,{"path":"energia","cards":[]}]}
         after=premium.compose(before)
         self.assertEqual(after["views"][1:],before["views"][1:])
-        self.assertEqual(after["views"][0]["cards"][1]["cards"][2]["cards"][0],pilot["cards"][0])
+        self.assertEqual(after["views"][0]["cards"][1]["cards"][5]["cards"][0],pilot["cards"][0])
         self.assertEqual(before["views"][0],{"path":"home"})
         self.assertEqual(premium.compose(after),after)
 
@@ -180,5 +234,5 @@ class PremiumTests(unittest.TestCase):
         before={"views":[{"path":"home"},pilot,energy,heating]}
         after=premium.compose(before,{})
         self.assertEqual(after["views"][1:],before["views"][1:])
-        self.assertEqual(after["views"][0]["cards"][1]["cards"][2]["cards"][0],pilot["cards"][0])
+        self.assertEqual(after["views"][0]["cards"][1]["cards"][5]["cards"][0],pilot["cards"][0])
         self.assertEqual(premium.compose(after,{}),after)
