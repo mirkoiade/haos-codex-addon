@@ -75,6 +75,8 @@ TOOLS += [
 def enabled():
     return os.environ.get("HOUSE_ADVANCED")=="1" and os.environ.get("HOUSE_ADMIN")=="1"
 def valid(name,args):
+    if name in WEB_NAMES:
+        return web_valid(name,args)
     if not isinstance(args,dict):
         return False
     if name in {"home_advanced_dashboard_audit","home_advanced_resources","home_advanced_check_config","home_advanced_integration_audit","home_advanced_reload_themes","home_advanced_supervisor_diagnostics","home_advanced_yaml_revision"}:
@@ -122,6 +124,8 @@ def replace(node,old,new):
 def run(name,args):
     if not enabled() or not valid(name,args):
         raise PermissionError
+    if name in WEB_NAMES:
+        return web_run(name,args)
     if name=="home_advanced_reload_config":
         domain=args["domain"]
         if domain=="theme":
@@ -553,3 +557,102 @@ def assign_area(a):
         house._wire("config/entity_registry/update",entity_id=entity,area_id=previous)
         raise ValueError("Readback failed")
     return {"entity_id":entity,"previous_area":previous,"area_id":area}
+
+# Dedicated web publishing: no arbitrary configuration paths or public backups.
+WEB_PATH={"type":"string","pattern":r"^[a-zA-Z0-9_-]+\.(html|css|js|json|svg)$"}
+WEB_TOOLS=[
+ tool("home_web_revision","Read revision of a CASA Premium web asset.",{"path":WEB_PATH},["path"],True),
+ tool("home_web_upload","Publish a CASA Premium text asset with automatic backup and revision check.",{"path":WEB_PATH,"content":{"type":"string","maxLength":16000},"expected_revision":REV},["path","content","expected_revision"],False),
+ tool("home_web_backup","Save a private snapshot of a CASA Premium web asset.",{"path":WEB_PATH,"expected_revision":REV},["path","expected_revision"],False),
+ tool("home_web_restore","Restore a private snapshot by SHA-256.",{"path":WEB_PATH,"expected_revision":REV,"backup_revision":REV},["path","expected_revision","backup_revision"],False)
+]
+TOOLS += WEB_TOOLS
+WEB_NAMES={t["name"] for t in WEB_TOOLS}
+def web_valid(name,a):
+    if not isinstance(a,dict) or name not in WEB_NAMES:
+        return False
+    spec=next(t["inputSchema"] for t in WEB_TOOLS if t["name"]==name)
+    if set(a)!=set(spec["required"]):
+        return False
+    for k,v in a.items():
+        if not isinstance(v,str):
+            return False
+        rule=spec["properties"][k]
+        if "pattern" in rule and not re.fullmatch(rule["pattern"],v):
+            return False
+        if k=="content" and (len(v.encode("utf-8"))>16000 or "\x00" in v):
+            return False
+    return True
+
+def web_path(parts):
+    root=yaml_root()
+    cur=root
+    for part in parts:
+        cur=cur/part
+        if cur.is_symlink():
+            raise ValueError("Unsafe web path")
+    return cur
+
+def web_digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+def web_read(path):
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise ValueError("Unsafe web file")
+    if not path.exists():
+        return None
+    with path.open("rb") as f:
+        data=f.read(1048577)
+    if len(data)>1048576:
+        raise ValueError("Asset too large")
+    return data
+
+def web_write(path,data,mode):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    fd,tmp=tempfile.mkstemp(prefix=".casa-web-",dir=path.parent)
+    try:
+        with os.fdopen(fd,"wb") as f:
+            os.fchmod(f.fileno(),mode)
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp,path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+def web_run(name,a):
+    if not enabled() or not web_valid(name,a):
+        raise PermissionError
+    path=web_path(("www","casa-premium",a["path"]))
+    before=web_read(path)
+    revision=web_digest(before or b"")
+    out={"path":a["path"],"revision":revision,"exists":before is not None,"size":len(before or b"")}
+    if name=="home_web_revision":
+        return out
+    if a["expected_revision"]!=revision:
+        return {"quality":"stale_revision","revision":revision}
+    def backup(data):
+        if data is None:
+            return None
+        digest=web_digest(data)
+        dest=web_path((".casa-web-backups",a["path"],digest))
+        if web_read(dest)!=data:
+            web_write(dest,data,0o600)
+        return digest
+    if name=="home_web_backup":
+        return dict(out,backup_revision=backup(before))
+    if name=="home_web_restore":
+        data=web_read(web_path((".casa-web-backups",a["path"],a["backup_revision"])))
+        if data is None or web_digest(data)!=a["backup_revision"]:
+            return {"quality":"backup_not_found"}
+    else:
+        data=a["content"].encode("utf-8")
+    saved=backup(before)
+    web_write(path,data,0o644)
+    if web_read(path)!=data:
+        if before is None:
+            path.unlink(missing_ok=True)
+        else:
+            web_write(path,before,0o644)
+        return {"quality":"readback_failed"}
+    return {"accepted":True,"path":a["path"],"revision":web_digest(data),"backup_revision":saved,"size":len(data)}

@@ -115,7 +115,7 @@ class Server:
             version = p.get("protocolVersion")
             out = {"protocolVersion": version if version in VERSIONS else VERSIONS[0],
                    "capabilities": {"tools": {}},
-                   "serverInfo": {"name": "green-em0", "version": "0.6.3"}}
+                   "serverInfo": {"name": "green-em0", "version": "0.7.0"}}
         elif method == "ping":
             out = {}
         elif method == "tools/list":
@@ -141,8 +141,9 @@ class Server:
                     data = {"quality": "access_denied"}
                 except TimeoutError:
                     data = {"quality": "timeout"}
-                except Exception:
-                    data = {"quality": "query_failed"}
+                except Exception as exc:
+                    data = {"quality": "query_failed", "operation": name, "error_type": type(exc).__name__}
+                    print("MCP operation failed: " + name + " / " + type(exc).__name__, file=sys.stderr, flush=True)
             out = {"content": [{"type": "text", "text": json.dumps(data)}],
                    "isError": data.get("quality","valid") != "valid"}
         else:
