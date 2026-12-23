@@ -11,6 +11,26 @@ READER = 10002
 SOCKET = "/run/green.sock"
 
 
+def prepare_web_dirs(root=Path("/config")):
+    # Only dedicated directories are assigned to the reader.
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError("Invalid config root")
+    www=root/"www"
+    if www.is_symlink():
+        raise ValueError("Unsafe www")
+    if not www.exists():
+        www.mkdir(mode=0o755)
+        os.chmod(www,0o755)
+    for path,mode in ((www/"casa-premium",0o755),(root/".casa-web-backups",0o700)):
+        if path.is_symlink():
+            raise ValueError("Unsafe web directory")
+        path.mkdir(mode=mode,exist_ok=True)
+        if not path.is_dir():
+            raise ValueError("Invalid web directory")
+        os.chown(path,READER,READER)
+        os.chmod(path,mode)
+
+
 def main():
     conf = json.loads(Path("/data/options.json").read_text())
     tunnel = conf["tunnel_id"].strip()
@@ -32,6 +52,8 @@ def main():
         backup.mkdir(mode=0o700, exist_ok=True)
         os.chown(backup, READER, READER)
         os.chmod(backup, 0o700)
+    if admin_enabled and conf.get("house_advanced") is True:
+        prepare_web_dirs()
     with socket.socket(socket.AF_UNIX) as sock:
         Path(SOCKET).unlink(missing_ok=True)
         sock.bind(SOCKET)
