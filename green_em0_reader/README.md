@@ -1,4 +1,4 @@
-# CASA Premium / Green Home Reader 0.6.0 · amministrazione avanzata
+# CASA Premium / Green Home Reader 0.6.2 · layout PRISM premium
 
 Prototipo sperimentale HAOS aarch64, avvio manuale. Slug e cartella
 green_em0_reader conservati per compatibilità. Nessuna installazione automatica.
@@ -23,6 +23,18 @@ Il profilo si sceglie sul Green, mai con una richiesta MCP.
 | home_rule | entity_id di un'automazione o script. Struttura, condizioni, azioni e riferimenti filtrati. Per le scene usare home_states. |
 | home_dashboard | path facoltativo, ad esempio home-premium. Senza path usa la plancia predefinita. Indici delle viste, tipi di schede e riferimenti statici. |
 | home_system | kind core oppure backups. Stato Core, conteggi, date e metadati fino a dieci copie. Spazio e risorse solo se esposti come sensori. |
+
+## CASA Premium 0.6.2 — layout PRISM
+
+La vista `home` della dashboard isolata `casa-premium-test` usa il layout originale PRISM:
+sidebar 240 px, area principale responsive, glassmorphism antracite/ambra e adattamento
+tablet/telefono. La sidebar contiene telecamera `camera.camera_soggiorno_scorrevole`,
+orologio, meteo, agenda, potenza casa e predisposizione senza URL per il CRM PMU.
+
+Le schede supportate sono validate per tipo, entità registrata, azione consentita e
+proprietà card-mod. Sono rifiutati template Jinja, JavaScript, chiamate servizio arbitrarie,
+risorse CSS esterne e credenziali. Le viste esistenti restano disponibili e Casa 3D
+viene copiata solo come card già presente, senza sostituirne la configurazione.
 
 ## CASA Premium 0.6.0 — amministrazione opt-in
 
