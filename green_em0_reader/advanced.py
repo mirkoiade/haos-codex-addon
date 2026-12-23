@@ -346,7 +346,7 @@ def protected_yaml_path(name):
 def yaml_revision(args):
     target=protected_yaml_path(args["path"])
     if not target.exists():
-        return {"path":args["path"],"exists":False,"revision":None,"size":0}
+        return {"path":args["path"],"exists":False,"revision":hashlib.sha256(b"").hexdigest(),"size":0}
     if not target.is_file() or target.is_symlink():
         raise ValueError("Invalid YAML file")
     data=target.read_bytes()
