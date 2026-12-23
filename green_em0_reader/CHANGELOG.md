@@ -1,3 +1,12 @@
+## 0.6.2
+
+- Layout CASA Premium PRISM originale per la dashboard isolata `casa-premium-test`.
+- Sidebar con telecamera Reolink, meteo, agenda, dati energetici e predisposizione CRM PMU senza URL o credenziali inventati.
+- Layout responsive PRISM per iPad, iPhone e desktop; controlli stanza e navigazione alle viste esistenti.
+- Validazione sicura di layout-card, Mushroom, schede PRISM e proprietà card-mod, senza template, servizi o risorse esterne arbitrarie.
+- Telecamera soggiorno obbligatoria nella sidebar e preservazione integrale della vista Casa 3D.
+- Nuovi test negativi PRISM, card-mod, preflight entità, backup e rollback.
+
 ## 0.6.0
 
 - CASA Premium Advanced Admin: dashboard TEST, audit annidato di Casa 3D, sostituzione entità, registro aree, entità e dispositivi.

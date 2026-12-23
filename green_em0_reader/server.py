@@ -115,7 +115,7 @@ class Server:
             version = p.get("protocolVersion")
             out = {"protocolVersion": version if version in VERSIONS else VERSIONS[0],
                    "capabilities": {"tools": {}},
-                   "serverInfo": {"name": "green-em0", "version": "0.6.0"}}
+                   "serverInfo": {"name": "green-em0", "version": "0.6.2"}}
         elif method == "ping":
             out = {}
         elif method == "tools/list":

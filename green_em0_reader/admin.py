@@ -10,12 +10,62 @@ import premium
 
 PATH = "casa-premium-test"
 BACKUP = Path("/data/casa-premium-admin")
-CARD_TYPES = {"tile","heading","grid","button","thermostat","weather-forecast","history-graph","custom:casa-3d-card-gha-45036025943-1","custom:button-card","media-control","picture-entity"}
-KEYS = {"color","grid_options","columns","rows","heading_style","theme","title","path","icon","type","max_columns","sections","cards","views","entity","entities","name","heading","features","show_forecast","hours_to_show","tap_action","action","navigation_path","vertical","show_entity_picture","features_position","show_state","camera_view","styles","card","icon","name","state","show_state","border-radius","background","padding","height","width","font-size","font-weight","border-radius"}
+CARD_TYPES = {
+    "tile","heading","grid","button","thermostat","weather-forecast","history-graph",
+    "custom:casa-3d-card-gha-45036025943-1","custom:button-card","media-control","picture-entity",
+    "custom:grid-layout","custom:layout-card","vertical-stack","horizontal-stack","markdown",
+    "custom:mushroom-template-card","custom:mushroom-entity-card","custom:mushroom-chips-card",
+    "custom:prism-button","custom:prism-heat","custom:prism-shutter","custom:prism-room",
+    "custom:prism-navigation","custom:prism-sidebar","custom:mini-graph-card"
+}
+KEYS = {
+    "color","grid_options","columns","rows","heading_style","theme","title","path","icon","type","max_columns",
+    "sections","cards","views","entity","entities","name","heading","features","show_forecast","hours_to_show",
+    "tap_action","action","navigation_path","vertical","show_entity_picture","features_position","show_state",
+    "camera_view","styles","card","state","border-radius","background","padding","height","width","font-size",
+    "font-weight","card_mod","style","primary","secondary","icon_color","layout","show_name","forecast_type",
+    "alignment","chips","content","view_layout","grid_area","grid-template-columns","grid-template-rows",
+    "grid-template-areas","mediaquery","grid-gap","layout_type","kiosk_mode","hide_header","hide_sidebar",
+    "aspect_ratio","points_per_hour","line_width","align_state","show","fill","initial_view","color_thresholds",
+    "value","multiline_secondary"
+}
 FEATURES = {"cover-open-close","cover-position"}
 
 def digest(config):
     return hashlib.sha256(json.dumps(config,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+
+def validate_card_mod(card_mod):
+    """Allow only static card-mod CSS; reject templates, scripts and external resources."""
+    if not isinstance(card_mod,dict):
+        raise ValueError("Invalid card-mod")
+    if len(card_mod)>16:
+        raise ValueError("Invalid card-mod")
+    dangerous=("{{","{%","</","<script","javascript:","expression(","@import","url(","behavior:","-moz-binding",";@import")
+    def walk(value,depth=0):
+        if depth>8:
+            raise ValueError("Too deep card-mod")
+        if isinstance(value,str):
+            text=value.lower()
+            if len(value)>8000 or house.SECRET.search(value):
+                raise ValueError("Invalid card-mod text")
+            if any(token in text for token in dangerous):
+                raise ValueError("Unsupported card-mod resource")
+        elif isinstance(value,dict):
+            if len(value)>64:
+                raise ValueError("Invalid card-mod")
+            for key,child in value.items():
+                if not isinstance(key,str) or len(key)>160:
+                    raise ValueError("Invalid card-mod key")
+                walk(child,depth+1)
+        elif isinstance(value,list):
+            if len(value)>64:
+                raise ValueError("Invalid card-mod")
+            for child in value:
+                walk(child,depth+1)
+        elif type(value) not in (int,bool,type(None)):
+            raise ValueError("Invalid card-mod value")
+    walk(card_mod)
+    return card_mod
 
 def validate(config):
     if not isinstance(config,dict) or not isinstance(config.get("views"),list) or not 1 <= len(config["views"]) <= 12:
@@ -34,6 +84,8 @@ def validate(config):
                 raise ValueError("Unsupported color")
             if "theme" in node and node["theme"] not in {"Backend-selected","Casa Premium"}:
                 raise ValueError("Unsupported theme")
+            if "card_mod" in node:
+                validate_card_mod(node["card_mod"])
             if "heading_style" in node and node["heading_style"] not in {"title","subtitle"}:
                 raise ValueError("Unsupported heading style")
             if "grid_options" in node:
@@ -170,35 +222,93 @@ def restore_pilot(expected_revision):
 
 
 def validate_prism_home(view):
-    """Narrow schema for TEST Home only; no arbitrary JS, CSS or service calls."""
-    if set(view) != {"title","path","type","theme","layout","cards"} or view["path"] != "home" or view["type"] != "custom:grid-layout" or view["theme"] != "Casa Premium" or view["title"] != "Casa":
+    """Narrow PRISM/layout-card schema for TEST Home; no templates or service calls."""
+    if not isinstance(view,dict) or set(view)-{"title","path","type","theme","icon","layout","cards","card_mod","background"}:
+        raise ValueError("Invalid Prism keys")
+    if view["path"] != "home" or view["type"] != "custom:grid-layout" or view["theme"] != "Casa Premium" or view["title"] != "Casa":
         raise ValueError("Invalid Prism view")
-    layout = {"grid-template-columns":"240px minmax(0, 1fr)","grid-template-areas":'"sidebar main"', "mediaquery":{"(max-width: 800px)":{"grid-template-columns":"minmax(0, 1fr)","grid-template-areas":'"sidebar" "main"'}}}
-    if view["layout"] != layout or not isinstance(view["cards"],list) or len(view["cards"]) != 2:
+    layout=view.get("layout")
+    if not isinstance(layout,dict) or set(layout)-{"grid-template-columns","grid-template-rows","grid-template-areas","mediaquery","grid-gap"}:
         raise ValueError("Invalid Prism layout")
+    if layout.get("grid-template-columns")!="240px minmax(0, 1fr)" or layout.get("grid-template-areas")!='"sidebar main"':
+        raise ValueError("Invalid Prism desktop layout")
+    media=layout.get("mediaquery")
+    if not isinstance(media,dict) or "(max-width: 800px)" not in media:
+        raise ValueError("Missing Prism mobile layout")
+    for rules in media.values():
+        if not isinstance(rules,dict) or set(rules)-{"grid-template-columns","grid-template-areas","grid-template-rows","grid-gap"}:
+            raise ValueError("Invalid Prism media rules")
+    if "card_mod" in view:
+        validate_card_mod(view["card_mod"])
+    if "background" in view and view["background"]!="transparent":
+        raise ValueError("Invalid Prism background")
+    if not isinstance(view.get("cards"),list) or len(view["cards"])!=2:
+        raise ValueError("Invalid Prism stacks")
     allowed = {
-        "picture-entity":{"type","entity","camera_view","show_name","show_state"},
-        "custom:mushroom-template-card":{"type","primary","secondary","icon","entity","tap_action"},
-        "custom:mushroom-entity-card":{"type","entity","name","icon","tap_action"},
-        "custom:prism-button":{"type","entity","name"},
-        "custom:prism-heat":{"type","entity","name"},
-        "custom:prism-shutter":{"type","entity","name"},
-        "button":{"type","name","icon","tap_action"},
-        "tile":{"type","entity","name","tap_action"},
+        "picture-entity":{"type","entity","camera_view","show_name","show_state","tap_action","card_mod","aspect_ratio"},
+        "markdown":{"type","content","card_mod"},
+        "weather-forecast":{"type","entity","show_forecast","show_current","forecast_type","card_mod"},
+        "custom:mushroom-template-card":{"type","primary","secondary","icon","entity","tap_action","card_mod","icon_color","layout","multiline_secondary"},
+        "custom:mushroom-entity-card":{"type","entity","name","icon","tap_action","card_mod","icon_color","layout"},
+        "custom:mushroom-chips-card":{"type","chips","alignment","card_mod"},
+        "custom:prism-button":{"type","entity","name","icon","tap_action","card_mod"},
+        "custom:prism-heat":{"type","entity","name","tap_action","card_mod"},
+        "custom:prism-shutter":{"type","entity","name","tap_action","card_mod"},
+        "custom:prism-room":{"type","entity","name","tap_action","card_mod"},
+        "custom:prism-navigation":{"type","cards","tap_action","card_mod"},
+        "custom:prism-sidebar":{"type","cards","card_mod"},
+        "custom:mini-graph-card":{"type","entities","name","hours_to_show","points_per_hour","line_width","height","align_state","show","color_thresholds","card_mod"},
+        "custom:layout-card":{"type","layout_type","layout","cards","card_mod"},
+        "button":{"type","name","icon","tap_action","card_mod"},
+        "tile":{"type","entity","name","tap_action","card_mod","show_name","show_state","vertical","icon"},
+        "custom:button-card":{"type","entity","name","icon","tap_action","styles","card_mod"},
+        "vertical-stack":{"type","cards","card_mod","view_layout"},
+        "horizontal-stack":{"type","cards","card_mod","view_layout"},
     }
     for stack,area in zip(view["cards"],("sidebar","main")):
-        if not isinstance(stack,dict) or set(stack)!={"type","view_layout","cards"} or stack["type"]!="vertical-stack" or stack["view_layout"]!={"grid_area":area} or not isinstance(stack["cards"],list) or not 1<=len(stack["cards"])<=32:
+        if not isinstance(stack,dict) or set(stack)-{"type","view_layout","cards","card_mod"} or stack["type"]!="vertical-stack" or stack["view_layout"]!={"grid_area":area} or not isinstance(stack["cards"],list) or not 1<=len(stack["cards"])<=32:
             raise ValueError("Invalid Prism stack")
+        if "card_mod" in stack:
+            validate_card_mod(stack["card_mod"])
         for card in stack["cards"]:
             if not isinstance(card,dict) or card.get("type") not in allowed or set(card)-allowed[card["type"]]:
                 raise ValueError("Invalid Prism card")
             for key,value in card.items():
-                if key=="tap_action":
+                if key=="card_mod":
+                    validate_card_mod(value)
+                elif key=="tap_action":
                     if not isinstance(value,dict) or not (value in ({"action":"toggle"},{"action":"more-info"},{"action":"none"}) or (set(value)=={"action","navigation_path"} and value["action"]=="navigate" and isinstance(value["navigation_path"],str) and re.fullmatch(r"/casa-premium-test/[a-z0-9_-]+",value["navigation_path"]))):
                         raise ValueError("Invalid Prism action")
-                elif key in {"show_name","show_state"}:
+                elif key in {"show_name","show_state","show_forecast","show_current","vertical","multiline_secondary"}:
                     if type(value) is not bool:
                         raise ValueError("Invalid flag")
+                elif key=="entities":
+                    if not isinstance(value,list) or not all(isinstance(entity,str) and re.fullmatch(house.ENTITY,entity) for entity in value):
+                        raise ValueError("Invalid Prism entities")
+                elif key in {"cards","chips"}:
+                    if not isinstance(value,list) or len(value)>32:
+                        raise ValueError("Invalid Prism nested cards")
+                    for child in value:
+                        if not isinstance(child,dict):
+                            raise ValueError("Invalid Prism nested card")
+                        for nested_key,nested_value in child.items():
+                            if isinstance(nested_value,str) and (len(nested_value)>160 or house.SECRET.search(nested_value) or any(x in nested_value for x in ("{{","{%","<",">"))):
+                                raise ValueError("Invalid nested Prism text")
+                        if "card_mod" in child:
+                            validate_card_mod(child["card_mod"])
+                        if "tap_action" in child:
+                            action=child["tap_action"]
+                            if not isinstance(action,dict) or not (action in ({"action":"toggle"},{"action":"more-info"},{"action":"none"}) or (set(action)=={"action","navigation_path"} and action["action"]=="navigate" and isinstance(action["navigation_path"],str) and re.fullmatch(r"/casa-premium-test/[a-z0-9_-]+",action["navigation_path"]))):
+                                raise ValueError("Invalid nested Prism action")
+                elif key=="layout":
+                    if card["type"]=="custom:layout-card":
+                        if not isinstance(value,dict) or set(value)-{"grid-template-columns","grid-template-rows","grid-template-areas","mediaquery","grid-gap"}:
+                            raise ValueError("Invalid nested Prism layout")
+                    elif not isinstance(value,str) or len(value)>160:
+                        raise ValueError("Invalid Prism layout value")
+                elif isinstance(value,(dict,list)):
+                    if key not in {"styles","show","color_thresholds"}:
+                        raise ValueError("Unsupported Prism structure")
                 elif not isinstance(value,str) or len(value)>160 or house.SECRET.search(value) or any(x in value for x in ("{{","{%","<",">")):
                     raise ValueError("Invalid Prism text")
             if "entity" in card and not re.fullmatch(house.ENTITY,card["entity"]):
