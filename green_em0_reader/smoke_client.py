@@ -14,7 +14,8 @@ for _ in range(2):
     run = subprocess.run([os.environ["MCP_COMMAND"]], input="".join(json.dumps(r)+"\n" for r in requests),
                          text=True, capture_output=True, timeout=10, check=True)
     listing, denied = map(json.loads, run.stdout.splitlines())
-    assert len(listing["result"]["tools"]) == 8
+    assert {t["name"] for t in listing["result"]["tools"]} == {"read_em0_power", "home_audit_summary", "home_presence_audit", "home_dashboard_layout", "home_states", "home_inventory", "home_history", "home_statistics", "home_rule", "home_dashboard", "home_system"}
+    assert all(t["annotations"]["readOnlyHint"] for t in listing["result"]["tools"])
     assert denied["error"]["code"] == -32602
     assert "fixture" not in run.stdout
 print("UID, profile, relay reconnect and service rejection OK")
