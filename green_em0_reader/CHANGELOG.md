@@ -1,3 +1,12 @@
+## 0.6.3
+
+- Collegamento esterno sicuro al CRM PMU PROD e connettore read-only autenticato per l'agenda.
+- Agenda giornaliera orizzontale con orario e trattamento; nessun nominativo cliente esposto.
+- Agenda verticale rimossa dalla sidebar.
+- Avatar Mirko/Oxana con animazione leggera basata sullo stato `home/away`.
+- Navigazione compatta con icone ed etichette, layout ottimizzato per iPad, iPhone e PC.
+- Validazione circoscritta del collegamento URL CRM; nessun aumento dei permessi o delle scritture.
+
 ## 0.6.2
 
 - Layout CASA Premium PRISM originale per la dashboard isolata `casa-premium-test`.

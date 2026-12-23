@@ -21,6 +21,9 @@ def main():
     entity = conf.get("em0_entity", "").strip()
     if not re.fullmatch(r"sensor\.[a-z0-9_]{1,150}", entity):
         raise ValueError
+    pmu_token = conf.get("pmu_access_token", "").strip()
+    if pmu_token and not re.fullmatch(r"[A-Za-z0-9._~-]{16,4096}", pmu_token):
+        raise ValueError
     os.umask(0o077)
     base = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/tmp", "PYTHONDONTWRITEBYTECODE": "1"}
     admin_enabled = conf.get("house_admin") is True
@@ -38,7 +41,8 @@ def main():
         subprocess.Popen(["/usr/local/bin/python3", "-I", "-B", "/app/broker.py", str(sock.fileno())],
                          pass_fds=(sock.fileno(),), user=READER, group=READER, extra_groups=[],
                          env={**base, "SUPERVISOR_TOKEN": token, "EM0_ENTITY": entity,
-                              "HOUSE_ADVANCED": "1" if admin_enabled and conf.get("house_advanced") is True else "0", "HOUSE_ADMIN": "1" if admin_enabled else "0", "HOUSE_READONLY": "1" if conf.get("house_readonly") is True else "0"})
+                              "HOUSE_ADVANCED": "1" if admin_enabled and conf.get("house_advanced") is True else "0", "HOUSE_ADMIN": "1" if admin_enabled else "0", "HOUSE_READONLY": "1" if conf.get("house_readonly") is True else "0",
+                              "PMU_ACCESS_TOKEN": pmu_token})
     os.setgroups([])
     os.setgid(CLIENT)
     os.setuid(CLIENT)

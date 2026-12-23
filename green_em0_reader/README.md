@@ -1,4 +1,4 @@
-# CASA Premium / Green Home Reader 0.6.2 · layout PRISM premium
+# CASA Premium / Green Home Reader 0.6.3 · agenda PMU autenticata
 
 Prototipo sperimentale HAOS aarch64, avvio manuale. Slug e cartella
 green_em0_reader conservati per compatibilità. Nessuna installazione automatica.
@@ -23,6 +23,29 @@ Il profilo si sceglie sul Green, mai con una richiesta MCP.
 | home_rule | entity_id di un'automazione o script. Struttura, condizioni, azioni e riferimenti filtrati. Per le scene usare home_states. |
 | home_dashboard | path facoltativo, ad esempio home-premium. Senza path usa la plancia predefinita. Indici delle viste, tipi di schede e riferimenti statici. |
 | home_system | kind core oppure backups. Stato Core, conteggi, date e metadati fino a dieci copie. Spazio e risorse solo se esposti come sensori. |
+| home_pmu_agenda | Agenda giornaliera del CRM PMU in sola lettura. Richiede `pmu_access_token`; restituisce solo orario, trattamento e stato, mai nominativi. |
+
+## CASA Premium 0.6.3 — agenda PMU
+
+La Home mostra un'agenda giornaliera orizzontale con appuntamenti affiancati
+cronologicamente, orario e trattamento. I nominativi non sono mai inclusi nel
+risultato o nella dashboard. La sidebar conserva camera, meteo, orologio ed
+energia, senza calendario verticale.
+
+Il collegamento PROD è fisso a `https://rococo-smakager-242521.netlify.app/`.
+La lettura può usare un JWT Supabase utente approvato inserito come
+`pmu_access_token` nell'opzione protetta dell'add-on. Il connettore:
+
+- usa esclusivamente la tabella `appointments` di Supabase;
+- seleziona soltanto `starts_at`, `ends_at`, `service` e `status`;
+- applica limite giornaliero, limite di 50 righe e stato non annullato;
+- non modifica dati, non usa chiavi service-role e non persiste il JWT;
+- rispetta i permessi RLS del CRM per l'account autenticato.
+
+Quando il token non è configurato o non è valido, la dashboard mostra uno stato
+di configurazione senza dati dimostrativi. La disponibilità degli appuntamenti
+reali richiede l'emissione di un token utente approvato dall'amministrazione CRM;
+nessun URL o credenziale viene inventato da questo repository.
 
 ## CASA Premium 0.6.2 — layout PRISM
 
