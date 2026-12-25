@@ -102,6 +102,10 @@ def _wire(op, **params):
         conn.send(json.dumps(dict(type=op, id=1, **params)))
         msg = receive()
         if msg.get("id") != 1 or msg.get("type") != "result" or msg.get("success") is not True:
+            error = msg.get("error")
+            code = error.get("code") if isinstance(error, dict) else None
+            safe_code = code if code in ("unknown_command", "unauthorized", "invalid_format", "not_found", "not_supported", "invalid_info", "home_assistant_error") else "other"
+            print("HA websocket failure: " + op + " / " + safe_code, file=__import__("sys").stderr, flush=True)
             raise ValueError
         return msg["result"]
 
