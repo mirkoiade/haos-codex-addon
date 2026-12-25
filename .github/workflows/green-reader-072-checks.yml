@@ -16,3 +16,13 @@ jobs:
       - run: python -m compileall -q green_em0_reader
       - run: python -m unittest test_rule_guard_072 test_web_permissions
         working-directory: green_em0_reader
+
+  arm64-build:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build Reader ARM64 without publishing
+        run: docker buildx build --platform linux/arm64 --progress=plain -f green_em0_reader/Dockerfile green_em0_reader
