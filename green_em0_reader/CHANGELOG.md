@@ -1,5 +1,16 @@
 ## 0.6.3
 
+## 0.7.2
+
+- Discover rule entities through the Core entity registry and read or edit
+  YAML-backed items through Core's authenticated configuration editor.
+- Return per-item revisions and filtered outlines. Keep a private recovery copy
+  before updates and deletions. Require operator review when readback differs.
+- Identify filesystem access denials on allowlisted YAML paths without changing
+  the broker identity or mount permissions.
+
+See [the 0.7.2 validation and rollback procedure](UPGRADE-0.7.2.md).
+
 - Collegamento esterno sicuro al CRM PMU PROD e connettore read-only autenticato per l'agenda.
 - Agenda giornaliera orizzontale con orario e trattamento; nessun nominativo cliente esposto.
 - Agenda verticale rimossa dalla sidebar.

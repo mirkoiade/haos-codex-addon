@@ -115,13 +115,15 @@ class Server:
             version = p.get("protocolVersion")
             out = {"protocolVersion": version if version in VERSIONS else VERSIONS[0],
                    "capabilities": {"tools": {}},
-                   "serverInfo": {"name": "green-em0", "version": "0.7.1"}}
+                   "serverInfo": {"name": "green-em0", "version": "0.7.2"}}
         elif method == "ping":
             out = {}
         elif method == "tools/list":
             out = {"tools": [TOOL] + (house.TOOLS if self.expanded else []) + (admin.TOOLS if self.admin else []) + (advanced.TOOLS if self.advanced else [])}
         elif method == "tools/call":
             name, args = p.get("name"), p.get("arguments", {})
+            if not isinstance(name, str):
+                return error(i, -32602, "Invalid tool or arguments")
             em0 = name == TOOL["name"] and args == {}
             advanced_call = self.advanced and advanced.valid(name,args)
             admin_call = self.admin and admin.valid(name, args)
