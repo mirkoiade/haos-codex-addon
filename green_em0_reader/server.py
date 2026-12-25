@@ -137,8 +137,10 @@ class Server:
                 self.calls.append(now)
                 try:
                     data = read() if em0 else advanced.run(name,args) if advanced_call else admin.run(name,args) if admin_call else house.run(name, args)
-                except PermissionError:
+                except PermissionError as exc:
                     data = {"quality": "access_denied"}
+                    category = "filesystem_permission" if exc.errno in (1, 13, 30) else "authorization_or_other"
+                    print("MCP permission failure: " + name + " / " + category, file=sys.stderr, flush=True)
                 except TimeoutError:
                     data = {"quality": "timeout"}
                 except Exception as exc:
