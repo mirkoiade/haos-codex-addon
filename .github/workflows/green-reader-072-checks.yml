@@ -1,0 +1,18 @@
+name: Green Reader 072 checks
+on:
+  push:
+    branches: [fix/green-reader-072-diagnostics]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install websockets==16.0
+      - run: python -m compileall -q green_em0_reader
+      - run: python -m unittest test_rule_guard_072 test_web_permissions
+        working-directory: green_em0_reader
