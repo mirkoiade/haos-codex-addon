@@ -63,11 +63,10 @@ TOOLS += [
 RULE_KINDS=("automation","script","scene")
 RULE_ACTIONS=("list","get","create","update","delete")
 TOOLS += [
-    tool("home_advanced_manage_rule","List, inspect or manage one supported automation, script or scene with bounded fixed operations.",{
+    tool("home_advanced_manage_rule","List, inspect or manage one supported automation, script or scene. Create, update and delete require expected_revision; create does not accept id.",{
         "kind":{"type":"string","enum":["automation","script","scene"]},
         "action":{"type":"string","enum":["list","get","create","update","delete"]},
         "entity_id":{"type":"string","pattern":r"^(automation|script|scene)\.[a-z0-9_]+$"},
-        "id":{"type":"string","pattern":r"^[a-zA-Z0-9_-]{1,100}$"},
         "config":{"type":"object"},
         "expected_revision":REV
     },["kind","action"],False)
@@ -217,7 +216,7 @@ def check_config():
         conn.close()
 
 def rule_valid(a):
-    if not isinstance(a,dict) or set(a)-{"kind","action","entity_id","id","config","expected_revision"}:
+    if not isinstance(a,dict) or set(a)-{"kind","action","entity_id","config","expected_revision"}:
         return False
     kind=a.get("kind")
     action=a.get("action")
