@@ -1,9 +1,17 @@
-# CASA Premium / Green Home Reader 0.6.3 · agenda PMU autenticata
+# CASA Premium / Green Home Reader 0.7.2 · amministrazione controllata
 
-Prototipo sperimentale HAOS aarch64, avvio manuale. Slug e cartella
+Applicazione sperimentale HAOS aarch64, avvio manuale predefinito. Slug e cartella
 green_em0_reader conservati per compatibilità. Nessuna installazione automatica.
 Il client OpenAI v0.0.23 avvia relay.py via stdio. Nessuna porta pubblicata.
 Il profilo si sceglie sul Green, mai con una richiesta MCP.
+
+## Novità 0.7.2
+
+- Gestione revisionata di automazioni, script e scene tramite API Core ed entity registry; copie private per modifica e cancellazione, verifica dopo scrittura.
+- Diagnostica degli errori API e dei permessi filesystem, senza ampliare i privilegi.
+- CI e build ARM64 superate; sul Green verificati EM0, lettura regole, CRUD script temporaneo, lettura dashboard TEST e validazione Core.
+- Restano da collaudare scritture automazioni/scene, sostituzione YAML, PMU autenticato e riavvio effettivo.
+- [Procedura di collaudo e rollback](UPGRADE-0.7.2.md).
 
 ## Profili
 
@@ -91,7 +99,7 @@ Le modifiche YAML usano revisione SHA-256, file temporaneo a permessi `0600`, re
 backup locale e ripristino se il controllo configurazione fallisce. Conservare comunque un backup
 completo Home Assistant prima di usare il profilo avanzato.
 
-I test forniti sono mockati. Non provano un'installazione reale. Prima del rilascio verificare
+La CI include test simulati, build ARM64 e smoke test offline. Non sostituisce il collaudo sul sistema reale. Prima del rilascio verificare
 manualmente su HAOS: entità disponibili, dashboard TEST, viste Casa 3D, integrazioni, temi,
 validazione configurazione, rollback, diagnostica Supervisor e restrizioni UID/tunnel.
 
@@ -105,10 +113,7 @@ Per entrambi i profili massimo 12 richieste strumento al minuto per processo.
 
 ## Sicurezza e limiti
 
-Il solo GET REST è la lettura EM0. Per gli altri strumenti house.py usa
-ws://supervisor/core/websocket con elenco chiuso di interrogazioni. Nessun
-servizio, esecuzione di task, scrittura su Home Assistant, parametro URL,
-lettura arbitraria di file, backup scaricabile o accesso ai rapporti Codex.
+Il profilo di sola lettura usa GET REST per EM0 e interrogazioni WebSocket consentite. I profili amministrativi opt-in consentono solo le operazioni delimitate descritte sopra, incluse le API Core per regole editabili. Nessun parametro URL arbitrario, shell, lettura arbitraria di file, backup scaricabile o accesso ai rapporti Codex.
 Il profilo espone solo lo stato Codex disponibile come entità. I riferimenti
 dinamici, il contenuto delle schede, i template e i payload vengono omessi.
 I dati possono rivelare abitudini, nomi, presenza e stati di sicurezza.
@@ -131,7 +136,7 @@ Il server stdio non implementa OAuth.
 
     python3 -m pip install websockets==16.0
     python3 -m unittest -v
-    docker buildx build --platform linux/arm64 --load -t green-home:0.3.0 .
+    docker buildx build --platform linux/arm64 --load -t green-home:0.7.2 .
 
 Python 3.11+ per le prove offline. Prima dell'installazione verificare
 provenienza e digest delle immagini, build Docker, spazio per backup, RAM,
@@ -151,4 +156,4 @@ la chiave dedicata. Non occorre riavviare Core.
 - home_dashboard_layout: struttura e titoli filtrati, senza payload o template.
 - Risposta rate limit specifica per strumenti domestici, con attesa indicativa.
 
-La versione rimane esclusivamente in sola lettura. Il ramo sperimentale richiede test e collaudo prima della distribuzione.
+La versione 0.4.0 era esclusivamente in sola lettura. Le versioni successive aggiungono profili amministrativi opt-in.
