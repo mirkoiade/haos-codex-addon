@@ -1,7 +1,7 @@
 name: Green Reader 072 checks
 on:
   push:
-    branches: [fix/green-reader-072-diagnostics]
+    branches: [fix/green-reader-072-diagnostics, staging/green-reader-072]
 permissions:
   contents: read
 jobs:
@@ -9,6 +9,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify staging permissions and production integrations
+        if: github.ref == 'refs/heads/staging/green-reader-072'
+        run: |
+          git fetch --no-tags --depth=1 origin a27d1da2954ea3b84c93114291118eb9e8ab7b14
+          diff -u <(git show FETCH_HEAD:green_em0_reader/config.yaml | sed '/^version:/d') <(sed '/^version:/d' green_em0_reader/config.yaml)
+          git diff --exit-code FETCH_HEAD HEAD -- casa_premium themes \
+            green_em0_reader/admin.py green_em0_reader/premium.py green_em0_reader/pmu.py \
+            green_em0_reader/launch.py green_em0_reader/broker.py green_em0_reader/relay.py \
+            ha_controlled_bridge worker_connector codex_cli_worker_bridge
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -16,12 +27,16 @@ jobs:
       - run: python -m compileall -q green_em0_reader
       - run: python -m unittest discover
         working-directory: green_em0_reader
+      - run: python -m unittest discover -s ha_controlled_bridge/tests
+      - run: python -m unittest discover -s worker_connector/tests
 
   arm64-build:
     needs: validate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Build Reader ARM64 without publishing
@@ -35,3 +50,21 @@ jobs:
           docker run --rm --platform linux/arm64 --network none -e SUPERVISOR_TOKEN=fixture \
             -v "$RUNNER_TEMP/reader-options.json:/data/options.json:ro" \
             -v "$RUNNER_TEMP/reader-smoke-client:/usr/bin/tunnel-client:ro" green-reader:ci
+
+      - name: Run Reader tests in the offline ARM64 image
+        run: |
+          docker run --rm --platform linux/arm64 --network none --read-only \
+            --tmpfs /tmp:rw,nosuid,nodev,size=64m -v "$PWD/green_em0_reader:/tests:ro" \
+            -w /tests --entrypoint python3 green-reader:ci -B -m unittest discover
+      - name: Verify real tunnel client starts offline
+        run: |
+          cid=$(docker run -d --platform linux/arm64 --network none -e SUPERVISOR_TOKEN=fixture \
+            -v "$RUNNER_TEMP/reader-options.json:/data/options.json:ro" green-reader:ci)
+          trap 'docker rm -f "$cid" >/dev/null' EXIT
+          for attempt in {1..15}; do
+            if docker exec "$cid" python3 -c 'import socket; socket.create_connection(("127.0.0.1",8080),1).close()'; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
