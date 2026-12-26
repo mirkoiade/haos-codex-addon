@@ -1,0 +1,37 @@
+name: Green Reader 072 checks
+on:
+  push:
+    branches: [fix/green-reader-072-diagnostics]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install websockets==16.0
+      - run: python -m compileall -q green_em0_reader
+      - run: python -m unittest discover
+        working-directory: green_em0_reader
+
+  arm64-build:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build Reader ARM64 without publishing
+        run: docker buildx build --platform linux/arm64 --progress=plain --load -t green-reader:ci -f green_em0_reader/Dockerfile green_em0_reader
+      - name: Smoke-test launcher and isolated MCP relay
+        working-directory: green_em0_reader
+        run: |
+          test "$(docker image inspect green-reader:ci --format '{{.Architecture}}')" = arm64
+          printf '%s\n' '{"tunnel_id":"tunnel_0123456789abcdef0123456789abcdef","runtime_key":"fixture","em0_entity":"sensor.demo","house_readonly":true}' > "$RUNNER_TEMP/reader-options.json"
+          install -m 755 smoke_client.py "$RUNNER_TEMP/reader-smoke-client"
+          docker run --rm --platform linux/arm64 --network none -e SUPERVISOR_TOKEN=fixture \
+            -v "$RUNNER_TEMP/reader-options.json:/data/options.json:ro" \
+            -v "$RUNNER_TEMP/reader-smoke-client:/usr/bin/tunnel-client:ro" green-reader:ci

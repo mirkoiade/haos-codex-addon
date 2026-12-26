@@ -6,6 +6,9 @@ import house
 import admin
 import hashlib
 import tempfile
+import errno
+from urllib.parse import quote
+from uuid import uuid4
 from pathlib import Path
 from http.client import HTTPConnection
 
@@ -63,11 +66,10 @@ TOOLS += [
 RULE_KINDS=("automation","script","scene")
 RULE_ACTIONS=("list","get","create","update","delete")
 TOOLS += [
-    tool("home_advanced_manage_rule","List, inspect or manage one supported automation, script or scene with bounded fixed operations.",{
+    tool("home_advanced_manage_rule","List, inspect or manage one supported automation, script or scene. Use the list revision for create and the get revision for update or delete.",{
         "kind":{"type":"string","enum":["automation","script","scene"]},
         "action":{"type":"string","enum":["list","get","create","update","delete"]},
         "entity_id":{"type":"string","pattern":r"^(automation|script|scene)\.[a-z0-9_]+$"},
-        "id":{"type":"string","pattern":r"^[a-zA-Z0-9_-]{1,100}$"},
         "config":{"type":"object"},
         "expected_revision":REV
     },["kind","action"],False)
@@ -81,7 +83,7 @@ def valid(name,args):
         return False
     if name in {"home_advanced_dashboard_audit","home_advanced_resources","home_advanced_check_config","home_advanced_integration_audit","home_advanced_reload_themes","home_advanced_supervisor_diagnostics","home_advanced_yaml_revision"}:
         if name=="home_advanced_yaml_revision":
-            return set(args)=={"path"} and args["path"] in YAML_PATHS
+            return set(args)=={"path"} and isinstance(args["path"],str) and args["path"] in YAML_PATHS
         return args=={}
     if name=="home_advanced_command":
         return command_valid(args)
@@ -208,6 +210,8 @@ def check_config():
     try:
         conn.request("POST","/core/api/config/core/check_config",headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},body="{}")
         response=conn.getresponse()
+        if response.status in (401, 403):
+            raise PermissionError
         raw=response.read(65537)
         if response.status!=200 or len(raw)>65536:
             raise ValueError("Config check failed")
@@ -217,7 +221,7 @@ def check_config():
         conn.close()
 
 def rule_valid(a):
-    if not isinstance(a,dict) or set(a)-{"kind","action","entity_id","id","config","expected_revision"}:
+    if not isinstance(a,dict) or set(a)-{"kind","action","entity_id","config","expected_revision"}:
         return False
     kind=a.get("kind")
     action=a.get("action")
@@ -227,17 +231,26 @@ def rule_valid(a):
         return set(a)=={"kind","action"}
     if action=="get":
         return set(a)=={"kind","action","entity_id"} and isinstance(a["entity_id"],str) and re.fullmatch(r"^(automation|script|scene)\.[a-z0-9_]+$",a["entity_id"]) is not None and a["entity_id"].split(".",1)[0]==kind
-    if action=="delete":
-        return set(a)=={"kind","action","entity_id","expected_revision"} and isinstance(a["entity_id"],str) and re.fullmatch(r"^(automation|script|scene)\.[a-z0-9_]+$",a["entity_id"]) is not None and a["entity_id"].split(".",1)[0]==kind and isinstance(a["expected_revision"],str) and re.fullmatch(r"[a-f0-9]{64}",a["expected_revision"]) is not None
-    if action=="create":
-        required={"kind","action","config","expected_revision"}
-        if set(a)!=required or not isinstance(a["config"],dict):
-            return False
-    else:
-        required={"kind","action","entity_id","config","expected_revision"}
-        if set(a)!=required or not isinstance(a["config"],dict) or not isinstance(a["entity_id"],str) or a["entity_id"].split(".",1)[0]!=kind:
-            return False
-    return len(json.dumps(a["config"],ensure_ascii=True))<=65536 and rule_config_safe(a["config"])
+    required = {"kind", "action", "expected_revision"}
+    if action != "create":
+        required.add("entity_id")
+    if action != "delete":
+        required.add("config")
+    if set(a) != required:
+        return False
+    if not isinstance(a["expected_revision"], str) or not re.fullmatch(REV["pattern"], a["expected_revision"]):
+        return False
+    if action != "create" and (
+        not isinstance(a["entity_id"], str)
+        or not re.fullmatch(rf"{kind}\.[a-z0-9_]+", a["entity_id"])
+    ):
+        return False
+    if action == "delete":
+        return True
+    config = a["config"]
+    return (isinstance(config, dict) and "id" not in config and rule_config_safe(config)
+            and len(json.dumps(config, ensure_ascii=True)) <= 65536)
+
 
 def rule_config_safe(node,depth=0):
     if depth>20:
@@ -252,79 +265,120 @@ def rule_config_safe(node,depth=0):
         return len(node)<=4096 and not house.SECRET.search(node)
     return node is None or type(node) in (bool,int,float)
 
-def manage_rule(a):
-    kind=a["kind"]
-    action=a["action"]
-    base=f"config/{kind}"
-    if action=="list":
-        rows=house._wire(base+"/list")
-        return {"kind":kind,"items":[house.fields(r,"id alias entity_id name enabled") for r in rows if isinstance(r,dict)]}
-    if action=="get":
-        row=house._wire(base+"/config",entity_id=a["entity_id"])
-        return {"kind":kind,"entity_id":a["entity_id"],"config":row.get("config",{}) if isinstance(row,dict) else {}}
-    if action=="create":
-        before=rule_revision(kind)
-        if a["expected_revision"]!=before:
-            raise ValueError("Stale revision")
-        try:
-            out=house._wire(base+"/create",config=a["config"])
-            after=rule_revision(kind)
-            if after==before or not isinstance(out,dict):
-                raise ValueError("Create readback failed")
-            entity_id=out.get("entity_id")
-            if not isinstance(entity_id,str) or not re.fullmatch(r"^(automation|script|scene)\.[a-z0-9_]+$",entity_id):
-                raise ValueError("Invalid create readback")
-            row=house._wire(base+"/config",entity_id=entity_id)
-            if not isinstance(row,dict) or row.get("config") != a["config"]:
-                raise ValueError("Create config readback failed")
-        except Exception:
-            if isinstance(locals().get("out"),dict) and isinstance(out.get("entity_id"),str):
-                house._wire(base+"/delete",entity_id=out["entity_id"])
-            raise
-        return {"accepted":True,"result":house.fields(out,"id entity_id"),"revision":after}
-    if action=="update":
-        before=rule_revision(kind)
-        if a["expected_revision"]!=before:
-            raise ValueError("Stale revision")
-        previous=house._wire(base+"/config",entity_id=a["entity_id"])
-        if not isinstance(previous,dict) or "config" not in previous:
-            raise ValueError("Unknown rule")
-        try:
-            house._wire(base+"/update",entity_id=a["entity_id"],config=a["config"])
-            after=rule_revision(kind)
-            row=house._wire(base+"/config",entity_id=a["entity_id"])
-            if after==before or not isinstance(row,dict) or row.get("config") != a["config"]:
-                raise ValueError("Update readback failed")
-        except Exception:
-            house._wire(base+"/update",entity_id=a["entity_id"],config=previous["config"])
-            restored=house._wire(base+"/config",entity_id=a["entity_id"])
-            if not isinstance(restored,dict) or restored.get("config") != previous["config"]:
-                raise RuntimeError("Rollback verification failed")
-            raise
-        return {"accepted":True,"entity_id":a["entity_id"],"revision":after}
-    before=rule_revision(kind)
-    if a["expected_revision"]!=before:
-        raise ValueError("Stale revision")
-    previous=house._wire(base+"/config",entity_id=a["entity_id"])
-    if not isinstance(previous,dict) or "config" not in previous:
-        raise ValueError("Unknown rule")
-    try:
-        house._wire(base+"/delete",entity_id=a["entity_id"])
-        after=rule_revision(kind)
-        row=house._wire(base+"/config",entity_id=a["entity_id"])
-        if after==before or isinstance(row,dict):
-            raise ValueError("Delete readback failed")
-    except Exception:
-        house._wire(base+"/create",config=previous["config"])
-        restored=house._wire(base+"/config",entity_id=a["entity_id"])
-        if not isinstance(restored,dict) or restored.get("config") != previous["config"]:
-            raise RuntimeError("Rollback verification failed")
-        raise
-    return {"accepted":True,"entity_id":a["entity_id"],"revision":after}
+def rule_items(kind):
+    return sorted(
+        (row for row in house.query("config/entity_registry/list")
+         if isinstance(row, dict) and row.get("platform") == ("homeassistant" if kind == "scene" else kind)
+         and isinstance(row.get("entity_id"), str)
+         and re.fullmatch(rf"{kind}\.[a-z0-9_]+", row["entity_id"])),
+        key=lambda row: row["entity_id"],
+    )
 
-def rule_revision(kind):
-    rows=house._wire(f"config/{kind}/list")
-    return hashlib.sha256(json.dumps(rows,sort_keys=True,separators=(",",":"),default=str).encode()).hexdigest()
+
+def rule_revision(value):
+    encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def rule_request(method, kind, key, config=None):
+    token = os.environ.get("SUPERVISOR_TOKEN", "").strip()
+    if not token:
+        raise PermissionError
+    conn = HTTPConnection("supervisor", timeout=30)
+    try:
+        conn.request(method, f"/core/api/config/{kind}/config/{quote(key, safe='')}",
+                     headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+                     body=json.dumps(config) if config is not None else None)
+        response = conn.getresponse()
+        if response.status in (401, 403):
+            raise PermissionError
+        if response.status == 404 and method == "GET":
+            return None
+        raw = response.read(65537)
+        if response.status != 200 or len(raw) > 65536:
+            return {"quality": "core_rejected", "status": response.status}
+        value = json.loads(raw)
+        if not isinstance(value, dict):
+            raise ValueError("Invalid rule response")
+        return value
+    finally:
+        conn.close()
+
+
+def manage_rule(a):
+    kind, action = a["kind"], a["action"]
+    items = rule_items(kind)
+    if action in ("list", "create"):
+        revision = rule_revision([(row["entity_id"], row.get("unique_id")) for row in items])
+        if action == "list":
+            return {"kind": kind, "items": [house.fields(row, "entity_id name") for row in items],
+                    "revision": revision}
+        if a["expected_revision"] != revision:
+            return {"quality": "stale_revision"}
+        key = "casa_" + uuid4().hex
+        if rule_request("GET", kind, key) is not None:
+            return {"quality": "key_unavailable"}
+        config = a["config"]
+        previous = None
+    else:
+        entity_id = a["entity_id"]
+        matches = [row for row in items if row["entity_id"] == entity_id]
+        if len(matches) != 1:
+            return {"quality": "rule_not_found"}
+        key = matches[0].get("unique_id")
+        if key is None:
+            entry = house.query("config/entity_registry/get", entity_id=entity_id)
+            key = entry.get("unique_id") if isinstance(entry, dict) else None
+        if not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,160}", key):
+            return {"quality": "rule_not_editable"}
+        previous = rule_request("GET", kind, key)
+        if previous is None:
+            return {"quality": "rule_not_editable"}
+        if previous.get("quality") == "core_rejected":
+            return previous
+        revision = rule_revision(previous)
+        if action == "get":
+            return {"kind": kind, "entity_id": entity_id, "revision": revision,
+                    "outline": list(house.outline(previous))[:100]}
+        if a["expected_revision"] != revision:
+            return {"quality": "stale_revision"}
+        config = a.get("config")
+
+    if previous is not None:
+        # Keep a recovery copy under the existing private admin directory.
+        if admin.BACKUP.is_symlink() or admin.BACKUP.stat().st_mode & 0o077:
+            raise PermissionError
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", prefix=f"{kind}-",
+                                         suffix=".json", dir=admin.BACKUP, delete=False) as backup:
+            json.dump({"key": key, "config": previous}, backup)
+            backup.flush()
+            os.fsync(backup.fileno())
+        if rule_request("GET", kind, key) != previous:
+            return {"quality": "stale_revision"}
+    method = "DELETE" if action == "delete" else "POST"
+    result = rule_request(method, kind, key, config)
+    if result.get("result") != "ok":
+        return result if result.get("quality") == "core_rejected" else {"quality": "invalid_core_response"}
+    current = rule_request("GET", kind, key)
+    expected = dict(config, id=key) if config is not None and kind != "script" else config
+    if current != expected:
+        # A concurrent edit or Core normalization may explain a mismatch.
+        return {"quality": "readback_mismatch", "review_required": True}
+    try:
+        if not check_config()["valid"]:
+            raise ValueError("Core rejected the resulting configuration")
+    except (OSError, ValueError):
+        # Restore only while the configuration still matches this write.
+        if rule_request("GET", kind, key) != current:
+            return {"quality": "rollback_conflict", "review_required": True}
+        restore = "DELETE" if previous is None else "POST"
+        restored = rule_request(restore, kind, key, previous)
+        if restored.get("result") != "ok" or rule_request("GET", kind, key) != previous:
+            return {"quality": "rollback_failed", "review_required": True}
+        return {"quality": "config_validation_failed", "rolled_back": True}
+    return {"accepted": True, "revision": rule_revision(current),
+            "backup_created": previous is not None}
+
 
 def yaml_root():
     root=Path(os.environ.get("HA_CONFIG_ROOT","/config"))
@@ -357,9 +411,19 @@ def yaml_revision(args):
     return {"path":args["path"],"exists":True,"revision":hashlib.sha256(data).hexdigest(),"size":len(data)}
 
 def save_yaml_valid(a):
-    return isinstance(a,dict) and set(a)=={"path","content","expected_revision"} and a["path"] in YAML_PATHS and isinstance(a["content"],str) and len(a["content"])<=65536 and isinstance(a["expected_revision"],str) and re.fullmatch(r"[a-f0-9]{64}",a["expected_revision"]) is not None
+    return isinstance(a,dict) and set(a)=={"path","content","expected_revision"} and isinstance(a["path"],str) and a["path"] in YAML_PATHS and isinstance(a["content"],str) and len(a["content"])<=65536 and isinstance(a["expected_revision"],str) and re.fullmatch(r"[a-f0-9]{64}",a["expected_revision"]) is not None
 
 def save_yaml(a):
+    try:
+        return write_yaml(a)
+    except OSError as exc:
+        if exc.errno not in (errno.EACCES, errno.EPERM, errno.EROFS):
+            raise
+        return {"quality": "access_denied", "category": "yaml_filesystem",
+                "path": a["path"]}
+
+
+def write_yaml(a):
     target=protected_yaml_path(a["path"])
     before=target.read_bytes() if target.exists() else b""
     before_revision=hashlib.sha256(before).hexdigest()
@@ -374,7 +438,7 @@ def save_yaml(a):
     replaced=False
     backup_dir=target.parent/".casa-backups"
     try:
-        if backup_dir.exists() and backup_dir.is_symlink():
+        if backup_dir.is_symlink():
             raise ValueError("Unsafe backup path")
         os.fchmod(fd,0o600)
         with os.fdopen(fd,"wb") as f:

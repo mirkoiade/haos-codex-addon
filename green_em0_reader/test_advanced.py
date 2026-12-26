@@ -95,31 +95,71 @@ class AdvancedTests(unittest.TestCase):
             self.assertEqual(len(backups),1)
             self.assertEqual(backups[0].read_text(),content)
 
-    @patch("house._wire")
-    def test_rule_update_readback_and_rollback(self,wire):
-        wire.side_effect=[
-            {"config":{"alias":"Old"}},
-            None,
-            {"config":{"alias":"New"}},
-        ]
-        args={"kind":"automation","action":"update","entity_id":"automation.test","config":{"alias":"New"},"expected_revision":"0"*64}
-        with patch("advanced.rule_revision",side_effect=["0"*64,"1"*64,"1"*64]):
-            result=advanced.manage_rule(args)
-        self.assertTrue(result["accepted"])
+    @patch("house.query")
+    @patch("advanced.rule_request")
+    def test_rule_readback_uses_registry_key(self, request, query):
+        for kind, platform in (("automation", "automation"), ("script", "script"), ("scene", "homeassistant")):
+            entity = f"{kind}.renamed"
+            query.return_value = [{"entity_id": entity, "platform": platform, "unique_id": "original"}]
+            request.return_value = {"alias": "Example", "token": "private"}
+            listing = advanced.manage_rule({"kind": kind, "action": "list"})
+            self.assertEqual(listing["items"], [{"entity_id": entity}])
+            result = advanced.manage_rule({"kind": kind, "action": "get", "entity_id": entity})
+            request.assert_called_with("GET", kind, "original")
+            self.assertEqual(result["revision"], advanced.rule_revision(request.return_value))
+            self.assertNotIn("private", str(result))
 
-    @patch("house._wire")
-    def test_rule_update_failure_rolls_back(self,wire):
-        wire.side_effect=[
-            {"config":{"alias":"Old"}},
-            None,
-            {"config":{"alias":"Wrong"}},
-            None,
-            {"config":{"alias":"Old"}},
-        ]
-        args={"kind":"automation","action":"update","entity_id":"automation.test","config":{"alias":"New"},"expected_revision":"0"*64}
-        with patch("advanced.rule_revision",side_effect=["0"*64,"0"*64]):
-            with self.assertRaises(ValueError):
-                advanced.manage_rule(args)
+    @patch("house.query", return_value=[
+        {"entity_id": "automation.test", "platform": "automation", "unique_id": "original"},
+    ])
+    @patch("advanced.rule_request")
+    @patch("advanced.check_config", return_value={"valid": True})
+    def test_rule_update_rechecks_revision_and_preserves_backup(self, check, request, query):
+        previous = {"id": "original", "alias": "Before"}
+        current = {"id": "original", "alias": "After"}
+        args = {"kind": "automation", "action": "update", "entity_id": "automation.test",
+                "config": {"alias": "After"}, "expected_revision": advanced.rule_revision(previous)}
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("advanced.admin.BACKUP", Path(directory)):
+                request.side_effect = [previous, previous, {"result": "ok"}, current]
+                self.assertTrue(advanced.manage_rule(args)["accepted"])
+                request.assert_any_call("POST", "automation", "original", {"alias": "After"})
+                self.assertEqual(len(list(Path(directory).glob("automation-*.json"))), 1)
+                request.reset_mock()
+                request.side_effect = [previous, current]
+                self.assertEqual(advanced.manage_rule(args), {"quality": "stale_revision"})
+                self.assertEqual(request.call_count, 2)
+                check.return_value = {"valid": False}
+                request.side_effect = [previous, previous, {"result": "ok"}, current,
+                                       current, {"result": "ok"}, previous]
+                self.assertEqual(advanced.manage_rule(args),
+                                 {"quality": "config_validation_failed", "rolled_back": True})
+                request.assert_any_call("POST", "automation", "original", previous)
+
+    @patch.dict("os.environ", {"SUPERVISOR_TOKEN": "fixture"})
+    @patch("advanced.HTTPConnection")
+    def test_rule_core_http_contract(self, connect):
+        conn = connect.return_value
+        response = conn.getresponse.return_value
+        response.status = 200
+        response.read.return_value = b'{"name":"Sample","entities":{}}'
+        self.assertEqual(advanced.rule_request("GET", "scene", "key")["name"], "Sample")
+        self.assertEqual(conn.request.call_args.args,
+                         ("GET", "/core/api/config/scene/config/key"))
+        response.status = 403
+        with self.assertRaises(PermissionError):
+            advanced.rule_request("POST", "scene", "key", {"name": "Sample"})
+        response.status = 404
+        self.assertIsNone(advanced.rule_request("GET", "scene", "absent"))
+        response.status = 400
+        response.read.return_value = b'{"message":"private details"}'
+        self.assertEqual(advanced.rule_request("POST", "scene", "key", {}),
+                         {"quality": "core_rejected", "status": 400})
+
+    @patch("advanced.write_yaml", side_effect=PermissionError(13, "private pathname"))
+    def test_yaml_denial_returns_sanitized_reason(self, write):
+        self.assertEqual(advanced.save_yaml({"path": "scenes.yaml"}),
+                         {"quality": "access_denied", "category": "yaml_filesystem", "path": "scenes.yaml"})
 
     def test_yaml_backup_failure_preserves_original(self):
         with tempfile.TemporaryDirectory() as d:
